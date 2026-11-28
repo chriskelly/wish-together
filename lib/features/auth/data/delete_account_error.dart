@@ -26,6 +26,11 @@ String? deleteAccountErrorMessage(Object error) {
         return null;
       case 'requires-recent-login':
         return 'For your security we need you to confirm your identity again.';
+      // Web reports code-expired; the native SDKs report the same expiry as
+      // session-expired. Keep this in step with phone sign-in's copy.
+      case 'code-expired':
+      case 'session-expired':
+        return 'That code has expired. Request a new one and try again.';
       case 'too-many-requests':
         return 'Too many attempts. Please wait a moment and try again.';
       case 'network-request-failed':

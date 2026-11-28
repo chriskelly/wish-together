@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:wishtogether/features/auth/data/auth_service.dart';
 import 'package:wishtogether/features/auth/data/delete_account_error.dart';
+import 'package:wishtogether/features/auth/data/phone_auth_error.dart';
 
 void main() {
   FirebaseAuthException firebaseError(String code) =>
@@ -47,6 +48,8 @@ void main() {
       // Every code the mapper handles, paired with a substring its message must
       // contain so a branch cannot silently collapse into the generic message.
       const expectations = <String, String>{
+        'code-expired': 'expired',
+        'session-expired': 'expired',
         'requires-recent-login': 'confirm',
         'too-many-requests': 'wait',
         'network-request-failed': 'connection',
@@ -62,6 +65,25 @@ void main() {
           expect(message!.toLowerCase(), contains(entry.value));
         });
       }
+
+      test('reuses the phone sign-in copy for the expiry codes', () {
+        // Arrange
+        final signInMessage = phoneAuthErrorMessage(
+          firebaseError('code-expired'),
+        );
+
+        // Act
+        final webMessage = deleteAccountErrorMessage(
+          firebaseError('code-expired'),
+        );
+        final nativeMessage = deleteAccountErrorMessage(
+          firebaseError('session-expired'),
+        );
+
+        // Assert
+        expect(webMessage, signInMessage);
+        expect(nativeMessage, signInMessage);
+      });
     });
 
     test(
@@ -75,6 +97,7 @@ void main() {
         // Assert
         expect(message, isNotNull);
         expect(message!.trim(), isNotEmpty);
+        expect(message, isNot(contains('raw-server-message')));
       },
     );
 

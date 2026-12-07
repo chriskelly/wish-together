@@ -113,4 +113,8 @@ is passed in from the UI.
   change and opening/closing the share dialog, a cancel when the page leaves, one owner profile
   read, the group error scaffold, the signed-out page (owner controls, Leave and the Share button
   gone; its add control opens a dialog that neither queries nor writes), and remove and leave
-  going through the providers. These two are the only widget tests that cover the group pages.
+  going through the providers. Those two are the only widget tests that cover the group pages.
+- `test/features/group/presentation/group_wishlist_row_test.dart` covers the row's owner
+  line: the viewer's own wishlist (even while the owner read is pending or has failed), the
+  loading state for another owner, a named owner, and the unknown-owner fallback for a null,
+  whitespace-only, or failed owner profile.

@@ -59,17 +59,30 @@ class GroupWishlistRow extends ConsumerWidget {
     );
   }
 
-  /// The owner line, keeping the three states the page showed before the
-  /// migration: waiting, a resolved owner, and a missing or failed profile.
+  /// The label for a wishlist whose owner's name cannot be shown: the profile
+  /// read failed, or the resolved profile has no display name.
+  static const String _unknownOwnerLabel = 'Owned by an unknown user';
+
+  /// The owner line: the viewer's own wishlist, waiting for the owner profile,
+  /// a resolved owner with a name, or an unknown owner.
+  ///
+  /// The viewer's own row is answered from the wishlist document, so it never
+  /// waits on or trusts the profile read.
   String _ownerLabel(AsyncValue<User> ownerAsync, bool isOwner) {
+    if (isOwner) {
+      return 'Owned by you';
+    }
     if (ownerAsync.hasError) {
-      return 'by an unknown user';
+      return _unknownOwnerLabel;
     }
     final owner = ownerAsync.value;
     if (owner == null) {
       return 'Loading...';
     }
-    return isOwner ? 'Owned by you' : 'Owned by ${owner.displayName}';
+    if (!owner.hasDisplayName) {
+      return _unknownOwnerLabel;
+    }
+    return 'Owned by ${owner.displayName!}';
   }
 
   Future<void> _confirmRemove(BuildContext context, WidgetRef ref) async {

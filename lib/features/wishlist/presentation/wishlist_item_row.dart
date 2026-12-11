@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +13,22 @@ import 'package:wishtogether/features/wishlist/presentation/item_action_feedback
 import 'package:wishtogether/features/wishlist/presentation/item_form_page.dart';
 import 'package:wishtogether/features/wishlist/presentation/providers/wishlist_details_providers.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+/// Whether a false launch result is the iOS in-app browser being dismissed.
+///
+/// On native iOS, platformDefault sends http(s) links to
+/// SFSafariViewController, whose dismissal is reported as false even though
+/// the browser opened. That is not a launch failure. Pure so the web exclusion
+/// and the http(s) boundary can be pinned by tests — `kIsWeb` is a compile-time
+/// constant and cannot be varied in a VM test.
+bool isInAppBrowserDismissal({
+  required Uri uri,
+  required bool isWeb,
+  required TargetPlatform platform,
+}) =>
+    !isWeb &&
+    platform == TargetPlatform.iOS &&
+    (uri.scheme == 'http' || uri.scheme == 'https');
 
 /// One item card on the wishlist details page.
 ///
@@ -286,6 +303,14 @@ class WishlistItemRow extends ConsumerWidget {
     }
     final defaultLaunch = await _tryLaunch(uri, LaunchMode.platformDefault);
     if (defaultLaunch == true) {
+      return;
+    }
+    if (defaultLaunch == false &&
+        isInAppBrowserDismissal(
+          uri: uri,
+          isWeb: kIsWeb,
+          platform: defaultTargetPlatform,
+        )) {
       return;
     }
     if (defaultLaunch == null &&

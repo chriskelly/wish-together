@@ -60,6 +60,76 @@ class FakeUrlLauncherPlatform extends UrlLauncherPlatform {
 }
 
 void main() {
+  group('isInAppBrowserDismissal', () {
+    final httpsUri = Uri.parse('https://example.com');
+
+    test('is true for native iOS http', () {
+      expect(
+        isInAppBrowserDismissal(
+          uri: Uri.parse('http://example.com'),
+          isWeb: false,
+          platform: TargetPlatform.iOS,
+        ),
+        isTrue,
+      );
+    });
+
+    test('is true for native iOS https', () {
+      expect(
+        isInAppBrowserDismissal(
+          uri: httpsUri,
+          isWeb: false,
+          platform: TargetPlatform.iOS,
+        ),
+        isTrue,
+      );
+    });
+
+    test('is false on web even when the platform is iOS', () {
+      expect(
+        isInAppBrowserDismissal(
+          uri: httpsUri,
+          isWeb: true,
+          platform: TargetPlatform.iOS,
+        ),
+        isFalse,
+      );
+    });
+
+    test('is false for a non-http(s) scheme on iOS', () {
+      expect(
+        isInAppBrowserDismissal(
+          uri: Uri.parse('mailto:someone@example.com'),
+          isWeb: false,
+          platform: TargetPlatform.iOS,
+        ),
+        isFalse,
+      );
+    });
+
+    test('is false on Android', () {
+      expect(
+        isInAppBrowserDismissal(
+          uri: httpsUri,
+          isWeb: false,
+          platform: TargetPlatform.android,
+        ),
+        isFalse,
+      );
+    });
+
+    test('is false on macOS', () {
+      expect(
+        isInAppBrowserDismissal(
+          uri: httpsUri,
+          isWeb: false,
+          platform: TargetPlatform.macOS,
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('WishlistDetailsPage item rows', () {
     const wishlistId = 'wishlist-1';
     const viewerId = 'viewer-uid';
@@ -1078,6 +1148,7 @@ void main() {
       const failureMessage = 'Could not launch $itemUrl';
       const malformedUrl = 'http://[::1';
       const relativeUrl = 'example.com/product/123';
+      const mailtoUrl = 'mailto:someone@example.com';
       const defaultMode = PreferredLaunchMode.platformDefault;
       const externalMode = PreferredLaunchMode.externalApplication;
       const defaultOnly = [defaultMode];
@@ -1148,11 +1219,32 @@ void main() {
         },
       );
 
-      testWidgets('shows the failure message when the launch returns false', (
+      testWidgets(
+        'shows the failure message when an Android launch returns false',
+        (tester) async {
+          // Arrange: a forced false on Android must not be treated as the iOS
+          // dismissal. The plugin's real Android failure is a throw, which the
+          // throw/retry tests already cover.
+          urlLauncher.onLaunch = (_, _) async => false;
+          await pumpPage(tester, [
+            Item(id: 'item-1', name: itemName, url: itemUrl),
+          ]);
+
+          // Act
+          await tapItemLink(tester);
+
+          // Assert
+          expect(urlLauncher.modes, defaultOnly);
+          expect(find.text(failureMessage), findsOneWidget);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.android),
+      );
+
+      testWidgets('shows no message when the iOS in-app browser is dismissed', (
         tester,
       ) async {
-        // Arrange: a false can be the user dismissing the in-app browser, so it
-        // must not be retried in Safari.
+        // Arrange: url_launcher_ios reports a false result when the user closes
+        // SFSafariViewController before its initial load completes.
         urlLauncher.onLaunch = (_, _) async => false;
         await pumpPage(tester, [
           Item(id: 'item-1', name: itemName, url: itemUrl),
@@ -1163,8 +1255,26 @@ void main() {
 
         // Assert
         expect(urlLauncher.modes, defaultOnly);
-        expect(find.text(failureMessage), findsOneWidget);
-      });
+        expect(find.text(failureMessage), findsNothing);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+      testWidgets('shows the failure message for a non-http(s) scheme on iOS', (
+        tester,
+      ) async {
+        // Arrange: only http(s) uses SFSafariViewController on iOS; a false for
+        // any other scheme is a real launch failure.
+        urlLauncher.onLaunch = (_, _) async => false;
+        await pumpPage(tester, [
+          Item(id: 'item-1', name: itemName, url: mailtoUrl),
+        ]);
+
+        // Act
+        await tapItemLink(tester, url: mailtoUrl);
+
+        // Assert
+        expect(urlLauncher.modes, defaultOnly);
+        expect(find.text('Could not launch $mailtoUrl'), findsOneWidget);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
       testWidgets(
         'shows the failure message when the external retry returns false',

@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:wishtogether/common/widgets/brand_card.dart';
 import 'package:wishtogether/common/widgets/button_loading_indicator.dart';
 import 'package:wishtogether/common/widgets/status_pill.dart';
@@ -38,6 +40,24 @@ class MockClearStaleClaimsUseCase extends Mock
     implements ClearStaleClaimsUseCase {}
 
 class MockAuthSession extends Mock implements AuthSession {}
+
+/// Records item-link launches instead of opening a browser.
+class FakeUrlLauncherPlatform extends UrlLauncherPlatform {
+  Future<bool> Function(Uri uri, LaunchOptions options)? onLaunch;
+  final List<Uri> launchedUrls = [];
+  final List<PreferredLaunchMode> modes = [];
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) {
+    final uri = Uri.parse(url);
+    launchedUrls.add(uri);
+    modes.add(options.mode);
+    return onLaunch?.call(uri, options) ?? Future.value(true);
+  }
+}
 
 void main() {
   group('WishlistDetailsPage item rows', () {
@@ -1050,6 +1070,177 @@ void main() {
 
         final after = tester.state<ScrollableState>(scrollable).position.pixels;
         expect(after, greaterThan(before));
+      });
+    });
+
+    group('item link launch', () {
+      const itemUrl = 'https://example.com/product/123';
+      const failureMessage = 'Could not launch $itemUrl';
+      const malformedUrl = 'http://[::1';
+      const relativeUrl = 'example.com/product/123';
+      const defaultMode = PreferredLaunchMode.platformDefault;
+      const externalMode = PreferredLaunchMode.externalApplication;
+      const defaultOnly = [defaultMode];
+      const defaultThenExternal = [defaultMode, externalMode];
+      final itemUri = Uri.parse(itemUrl);
+
+      late FakeUrlLauncherPlatform urlLauncher;
+      late UrlLauncherPlatform originalLauncher;
+
+      setUp(() {
+        originalLauncher = UrlLauncherPlatform.instance;
+        urlLauncher = FakeUrlLauncherPlatform();
+        UrlLauncherPlatform.instance = urlLauncher;
+      });
+
+      tearDown(() {
+        UrlLauncherPlatform.instance = originalLauncher;
+      });
+
+      Future<void> tapItemLink(
+        WidgetTester tester, {
+        String url = itemUrl,
+      }) async {
+        await tester.tap(find.text(url));
+        await tester.pump();
+        await tester.pump();
+      }
+
+      testWidgets('opens the link without a retry when the launch succeeds', (
+        tester,
+      ) async {
+        // Arrange
+        await pumpPage(tester, [
+          Item(id: 'item-1', name: itemName, url: itemUrl),
+        ]);
+
+        // Act
+        await tapItemLink(tester);
+
+        // Assert
+        expect(urlLauncher.modes, defaultOnly);
+        expect(urlLauncher.launchedUrls, [itemUri]);
+        expect(find.text(failureMessage), findsNothing);
+      });
+
+      testWidgets(
+        'retries in the external browser when the default launch throws',
+        (tester) async {
+          // Arrange
+          urlLauncher.onLaunch = (uri, options) {
+            if (options.mode == defaultMode) {
+              throw PlatformException(code: 'Error');
+            }
+            return Future.value(true);
+          };
+          await pumpPage(tester, [
+            Item(id: 'item-1', name: itemName, url: itemUrl),
+          ]);
+
+          // Act
+          await tapItemLink(tester);
+
+          // Assert
+          expect(urlLauncher.modes, defaultThenExternal);
+          expect(urlLauncher.launchedUrls, [itemUri, itemUri]);
+          expect(find.text(failureMessage), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets('shows the failure message when the launch returns false', (
+        tester,
+      ) async {
+        // Arrange: a false can be the user dismissing the in-app browser, so it
+        // must not be retried in Safari.
+        urlLauncher.onLaunch = (_, _) async => false;
+        await pumpPage(tester, [
+          Item(id: 'item-1', name: itemName, url: itemUrl),
+        ]);
+
+        // Act
+        await tapItemLink(tester);
+
+        // Assert
+        expect(urlLauncher.modes, defaultOnly);
+        expect(find.text(failureMessage), findsOneWidget);
+      });
+
+      testWidgets(
+        'shows the failure message when the external retry returns false',
+        (tester) async {
+          // Arrange
+          urlLauncher.onLaunch = (uri, options) async {
+            if (options.mode == defaultMode) {
+              throw PlatformException(code: 'Error');
+            }
+            return false;
+          };
+          await pumpPage(tester, [
+            Item(id: 'item-1', name: itemName, url: itemUrl),
+          ]);
+
+          // Act
+          await tapItemLink(tester);
+
+          // Assert
+          expect(urlLauncher.modes, defaultThenExternal);
+          expect(find.text(failureMessage), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets('shows the failure message when both launches throw', (
+        tester,
+      ) async {
+        // Arrange
+        urlLauncher.onLaunch = (_, _) async =>
+            throw PlatformException(code: 'Error');
+        await pumpPage(tester, [
+          Item(id: 'item-1', name: itemName, url: itemUrl),
+        ]);
+
+        // Act
+        await tapItemLink(tester);
+
+        // Assert
+        expect(urlLauncher.modes, defaultThenExternal);
+        expect(find.text(failureMessage), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('shows the failure message for a URL that cannot be parsed', (
+        tester,
+      ) async {
+        // Arrange: a legacy or directly written value the form would reject.
+        await pumpPage(tester, [
+          Item(id: 'item-1', name: itemName, url: malformedUrl),
+        ]);
+
+        // Act
+        await tapItemLink(tester, url: malformedUrl);
+
+        // Assert
+        expect(urlLauncher.modes, isEmpty);
+        expect(find.text('Could not launch $malformedUrl'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('shows the failure message for a relative URL', (
+        tester,
+      ) async {
+        // Arrange: on web a relative URL would resolve against the app origin.
+        await pumpPage(tester, [
+          Item(id: 'item-1', name: itemName, url: relativeUrl),
+        ]);
+
+        // Act
+        await tapItemLink(tester, url: relativeUrl);
+
+        // Assert
+        expect(urlLauncher.modes, isEmpty);
+        expect(find.text('Could not launch $relativeUrl'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       });
     });
 

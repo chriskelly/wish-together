@@ -278,13 +278,35 @@ class WishlistItemRow extends ConsumerWidget {
       );
 
   Future<void> _launchURL(BuildContext context, String url) async {
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    } else {
-      if (context.mounted) {
-        showItemSnackBar(context, 'Could not launch $url');
-      }
+    final failure = 'Could not launch $url';
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.isAbsolute) {
+      showItemSnackBar(context, failure);
+      return;
+    }
+    final defaultLaunch = await _tryLaunch(uri, LaunchMode.platformDefault);
+    if (defaultLaunch == true) {
+      return;
+    }
+    if (defaultLaunch == null &&
+        await _tryLaunch(uri, LaunchMode.externalApplication) == true) {
+      return;
+    }
+    if (!context.mounted) {
+      return;
+    }
+    showItemSnackBar(context, failure);
+  }
+
+  /// One launch attempt: true when it opened, false when the platform declined,
+  /// and null when the platform threw. Only a throw is the in-app browser's
+  /// failed load, which is the one case worth retrying in the external browser;
+  /// a false can be the user dismissing that browser, so it is final.
+  Future<bool?> _tryLaunch(Uri uri, LaunchMode mode) async {
+    try {
+      return await launchUrl(uri, mode: mode);
+    } on Exception {
+      return null;
     }
   }
 

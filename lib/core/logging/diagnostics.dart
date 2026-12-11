@@ -11,8 +11,7 @@ import 'session_context.dart';
 /// Every call site uses this instead of `getIt<AppLog>()`: unit and widget
 /// tests reset the locator and register only the collaborators they need, and
 /// diagnostics must never throw on a locator miss.
-AppLog? get appLogOrNull =>
-    getIt.isRegistered<AppLog>() ? getIt<AppLog>() : null;
+AppLog? get appLogOrNull => getIt.maybeGet<AppLog>();
 
 /// The auth outcome of a transition, or null when the provider is outside
 /// the vocabulary.

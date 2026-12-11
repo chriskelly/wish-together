@@ -2,6 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wishtogether/core/app_urls.dart';
 
 void main() {
+  test('the privacy policy lives on the canonical origin', () {
+    expect(privacyPolicyUrl, 'https://wishtogether.gift/privacy');
+  });
+
   group('locationFromUniversalLink', () {
     test('maps a production join link to a location', () {
       expect(

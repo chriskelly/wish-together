@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:wishtogether/common/widgets/brand_card.dart';
 import 'package:wishtogether/common/widgets/brand_hero.dart';
 import 'package:wishtogether/common/widgets/support_code_tile.dart';
+import 'package:wishtogether/core/app_urls.dart';
 import 'package:wishtogether/core/design_tokens.dart';
 import 'package:wishtogether/core/logging/diagnostics.dart';
 import 'package:wishtogether/core/router.dart';
@@ -91,8 +92,6 @@ class _LoginPageState extends State<LoginPage>
 
   /// Whether the web button must give way to the fallback message.
   bool _googleSignInUnavailable = false;
-
-  static const String _privacyPolicyUrl = 'https://wishtogether.gift/privacy';
 
   @override
   void initState() {
@@ -499,7 +498,7 @@ class _LoginPageState extends State<LoginPage>
   }
 
   Future<void> _launchPrivacyPolicy() async {
-    final uri = Uri.parse(_privacyPolicyUrl);
+    final uri = Uri.parse(privacyPolicyUrl);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else {

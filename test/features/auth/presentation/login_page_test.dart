@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:wishtogether/common/widgets/brand_hero.dart';
 import 'package:wishtogether/core/design_tokens.dart';
 import 'package:wishtogether/core/logging/app_log.dart';
@@ -36,6 +38,25 @@ MockAuthService mockAuthService({bool isWeb = false}) {
 
 const String phoneNumber = '4085551234';
 const String verificationId = 'native-verification-id';
+
+/// Records the privacy-policy launch instead of opening a browser.
+class FakeUrlLauncherPlatform extends UrlLauncherPlatform {
+  Uri? launchedUrl;
+  PreferredLaunchMode? launchMode;
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> canLaunch(String url) async => true;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    launchedUrl = Uri.parse(url);
+    launchMode = options.mode;
+    return true;
+  }
+}
 
 /// The two lines the login hero authors, so a wrappable paragraph cannot
 /// satisfy the assertion.
@@ -116,6 +137,49 @@ void main() {
       await tester.pump();
 
       expect(find.text(testSession.supportCode), findsOneWidget);
+    });
+  });
+
+  group('LoginPage privacy policy', () {
+    late FakeUrlLauncherPlatform urlLauncher;
+    late UrlLauncherPlatform originalLauncher;
+
+    setUp(() async {
+      await getIt.reset();
+      getIt.registerSingleton<AuthService>(mockAuthService());
+      getIt.registerSingleton<AppLog>(
+        AppLog(session: testSession, sinks: const []),
+      );
+      originalLauncher = UrlLauncherPlatform.instance;
+      urlLauncher = FakeUrlLauncherPlatform();
+      UrlLauncherPlatform.instance = urlLauncher;
+    });
+
+    tearDown(() async {
+      UrlLauncherPlatform.instance = originalLauncher;
+      await getIt.reset();
+    });
+
+    testWidgets('opens the canonical URL in the external browser', (
+      tester,
+    ) async {
+      // Arrange
+      await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Privacy Policy'));
+      await tester.pump();
+
+      // Act
+      await tester.tap(find.text('Privacy Policy'));
+      await tester.pump();
+      await tester.pump();
+
+      // Assert
+      expect(
+        urlLauncher.launchedUrl,
+        Uri.parse('https://wishtogether.gift/privacy'),
+      );
+      expect(urlLauncher.launchMode, PreferredLaunchMode.externalApplication);
     });
   });
 

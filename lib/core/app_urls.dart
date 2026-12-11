@@ -4,6 +4,9 @@
 /// in the deep-link plugin.
 const String appHost = 'wishtogether.gift';
 const String appOrigin = 'https://$appHost';
+
+/// The privacy page the app links to, served from the canonical origin.
+const String privacyPolicyUrl = '$appOrigin/privacy';
 const String stagingHost = 'wish-together-staging.web.app';
 
 /// Hosts a release build may open. Keep in sync with the Release entitlement.

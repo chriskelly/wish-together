@@ -8,8 +8,7 @@ Uri? parseUpdateUrl(String raw) {
   if (uri == null) {
     return null;
   }
-  final scheme = uri.scheme.toLowerCase();
-  if (scheme != 'https' && scheme != 'itms-apps') {
+  if (!uri.isScheme('https') && !uri.isScheme('itms-apps')) {
     return null;
   }
   if (!_storeHosts.contains(uri.host.toLowerCase())) {

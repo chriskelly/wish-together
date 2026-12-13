@@ -4,3 +4,4 @@ Swipe down on a page to hide the keyboard.
 Phone sign-in now tells you when an SMS code has expired.
 Deleting your account now explains when an SMS code has expired.
 A group wishlist whose owner has no name now says "Owned by an unknown user".
+Item links now show a message when they cannot open.

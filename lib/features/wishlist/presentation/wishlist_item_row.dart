@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +13,22 @@ import 'package:wishtogether/features/wishlist/presentation/item_action_feedback
 import 'package:wishtogether/features/wishlist/presentation/item_form_page.dart';
 import 'package:wishtogether/features/wishlist/presentation/providers/wishlist_details_providers.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+/// Whether a false launch result is the iOS in-app browser being dismissed.
+///
+/// On native iOS, platformDefault sends http(s) links to
+/// SFSafariViewController, whose dismissal is reported as false even though
+/// the browser opened. That is not a launch failure. Pure so the web exclusion
+/// and the http(s) boundary can be pinned by tests — `kIsWeb` is a compile-time
+/// constant and cannot be varied in a VM test.
+bool isInAppBrowserDismissal({
+  required Uri uri,
+  required bool isWeb,
+  required TargetPlatform platform,
+}) =>
+    !isWeb &&
+    platform == TargetPlatform.iOS &&
+    (uri.scheme == 'http' || uri.scheme == 'https');
 
 /// One item card on the wishlist details page.
 ///
@@ -278,13 +295,43 @@ class WishlistItemRow extends ConsumerWidget {
       );
 
   Future<void> _launchURL(BuildContext context, String url) async {
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    } else {
-      if (context.mounted) {
-        showItemSnackBar(context, 'Could not launch $url');
-      }
+    final failure = 'Could not launch $url';
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.isAbsolute) {
+      showItemSnackBar(context, failure);
+      return;
+    }
+    final defaultLaunch = await _tryLaunch(uri, LaunchMode.platformDefault);
+    if (defaultLaunch == true) {
+      return;
+    }
+    if (defaultLaunch == false &&
+        isInAppBrowserDismissal(
+          uri: uri,
+          isWeb: kIsWeb,
+          platform: defaultTargetPlatform,
+        )) {
+      return;
+    }
+    if (defaultLaunch == null &&
+        await _tryLaunch(uri, LaunchMode.externalApplication) == true) {
+      return;
+    }
+    if (!context.mounted) {
+      return;
+    }
+    showItemSnackBar(context, failure);
+  }
+
+  /// One launch attempt: true when it opened, false when the platform declined,
+  /// and null when the platform threw. Only a throw is the in-app browser's
+  /// failed load, which is the one case worth retrying in the external browser;
+  /// a false can be the user dismissing that browser, so it is final.
+  Future<bool?> _tryLaunch(Uri uri, LaunchMode mode) async {
+    try {
+      return await launchUrl(uri, mode: mode);
+    } on Exception {
+      return null;
     }
   }
 

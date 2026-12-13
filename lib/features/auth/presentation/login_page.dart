@@ -15,6 +15,7 @@ import 'package:wishtogether/common/widgets/support_code_tile.dart';
 import 'package:wishtogether/core/app_urls.dart';
 import 'package:wishtogether/core/design_tokens.dart';
 import 'package:wishtogether/core/logging/diagnostics.dart';
+import 'package:wishtogether/core/platform_info.dart';
 import 'package:wishtogether/core/router.dart';
 import 'package:wishtogether/core/service_locator.dart';
 import 'package:wishtogether/features/auth/data/apple_auth_error.dart';
@@ -32,16 +33,12 @@ import 'package:wishtogether/features/auth/presentation/verification_page.dart';
 ///
 /// App Store guideline 4.8 requires an equivalent privacy-focused option on
 /// iOS, where Google sign-in is offered; web and Android (and macOS, which has
-/// no target here) show nothing. Extracted so this platform gate — the whole
-/// point of the feature — is unit-testable without a widget test.
-///
-/// `isWeb` is required in addition to [platform] because on web
-/// `defaultTargetPlatform` resolves to the *browser's* OS, so iOS Safari would
-/// otherwise show the button.
+/// no target here) show nothing. Native iOS only — see [isNativeIos] for the
+/// browser-OS caveat.
 bool shouldShowAppleSignInButton({
   required bool isWeb,
   required TargetPlatform platform,
-}) => !isWeb && platform == TargetPlatform.iOS;
+}) => isNativeIos(isWeb: isWeb, platform: platform);
 
 class LoginPage extends StatefulWidget {
   static const String route = '/login';

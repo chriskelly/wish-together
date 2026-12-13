@@ -20,6 +20,7 @@ import 'package:wishtogether/core/logging/app_event.dart';
 import 'package:wishtogether/core/logging/diagnostics.dart';
 import 'package:wishtogether/core/logging/sentry_sink.dart';
 import 'package:wishtogether/core/logging/sentry_startup.dart';
+import 'package:wishtogether/core/platform_info.dart';
 import 'package:wishtogether/core/providers.dart';
 import 'package:wishtogether/core/service_locator.dart';
 import 'package:wishtogether/features/app_update/application/check_for_update.dart';
@@ -242,12 +243,19 @@ Future<bool> Function()? _updateLauncher(String updateUrl) {
   };
 }
 
-/// Activates App Check on iOS using the DeviceCheck provider.
+/// Whether App Check activation applies on this platform.
 ///
-/// Web and Android are intentionally left untouched here: web auth is handled
-/// elsewhere, and Android is out of scope for this cycle.
+/// App Check is activated only on a native iOS build; web and Android have no
+/// App Check provider configured.
+@visibleForTesting
+bool appCheckAppliesOn({
+  required bool isWeb,
+  required TargetPlatform platform,
+}) => isNativeIos(isWeb: isWeb, platform: platform);
+
+/// Activates App Check on iOS using the DeviceCheck provider.
 Future<void> _activateAppCheck() async {
-  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+  if (!appCheckAppliesOn(isWeb: kIsWeb, platform: defaultTargetPlatform)) {
     return;
   }
   await FirebaseAppCheck.instance.activate(

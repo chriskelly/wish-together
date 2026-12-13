@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:wishtogether/core/app_urls.dart';
@@ -174,6 +175,22 @@ void main() {
       <String>['/'],
     );
     expect(sink.eventsOf<SessionStartEvent>().single.route, '/');
+  });
+
+  group('appCheckAppliesOn', () {
+    test('applies on native iOS', () {
+      expect(
+        appCheckAppliesOn(isWeb: false, platform: TargetPlatform.iOS),
+        isTrue,
+      );
+    });
+
+    test('does not apply on web even when the browser reports iOS', () {
+      expect(
+        appCheckAppliesOn(isWeb: true, platform: TargetPlatform.iOS),
+        isFalse,
+      );
+    });
   });
 
   group('startWithDiagnostics', () {

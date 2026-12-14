@@ -29,6 +29,7 @@ Paths are relative to `lib/core/`, then to the repository root.
 | `setupServiceLocator({firestore, appLog, authSession})` / `getIt` | `service_locator.dart` | Registers the log (eagerly, when supplied), repositories and use cases. `firestore` and `authSession` are composition seams: production passes neither, a caller with its own supplies it. A supplied session that is not an `AuthService` makes `getIt<AuthService>()` throw, so the sign-in, verification and deletion screens are unbuildable for it. |
 | `disableAutomaticRetry` / bridge providers | `providers.dart` | The root retry policy and the temporary getIt bridge presentation reads through; see `docs/state.md`. |
 | `PackageInfoLoader` | `platform_info.dart` | The injectable `PackageInfo.fromPlatform` seam shared by the update gate and the build-identity read. |
+| `isNativeIos(...)` | `platform_info.dart` | The shared native-iOS predicate behind the update, sign-in, deep-link and App Check gates. |
 | `BrandPalette` / `BrandGeometry` / `buildTextTheme` | `design_tokens.dart` | Brand values, geometry and the type scale. |
 | `fabReserve(BuildContext, {gap})` | `fab_layout.dart` | Bottom reserve that keeps a scrollable page's last row clear of a floating action button. |
 | `KeyboardDismissal` | `keyboard_dismissal.dart` | App-wide downward-swipe gesture that unfocuses the keyboard. `WishTogetherApp` installs it in `MaterialApp.builder`, so it covers every route and dialog. |

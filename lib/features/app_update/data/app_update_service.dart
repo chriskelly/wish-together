@@ -13,11 +13,9 @@ import 'package:wishtogether/features/app_update/domain/update_decision.dart';
 ///
 /// iOS only. A web build number comes from the build-generated `version.json`
 /// and is not comparable with the iOS `CFBundleVersion`, so gating web on the
-/// same integer would either be useless or lock every web user out. Pure so the
-/// exclusion can be pinned by a test — `kIsWeb` is a compile-time constant and
-/// cannot be faked in a VM test.
+/// same integer would either be useless or lock every web user out.
 bool gateAppliesOn({required bool isWeb, required TargetPlatform platform}) =>
-    !isWeb && platform == TargetPlatform.iOS;
+    isNativeIos(isWeb: isWeb, platform: platform);
 
 /// Reads the minimum supported build from Firebase Remote Config and compares
 /// it with the running build.

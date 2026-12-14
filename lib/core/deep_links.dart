@@ -2,9 +2,15 @@ import 'dart:async';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, kDebugMode, kIsWeb, TargetPlatform;
+    show
+        defaultTargetPlatform,
+        kDebugMode,
+        kIsWeb,
+        TargetPlatform,
+        visibleForTesting;
 import 'package:wishtogether/core/app_urls.dart';
 import 'package:wishtogether/core/logging/diagnostics.dart';
+import 'package:wishtogether/core/platform_info.dart';
 
 /// The location a cold start opens: a queued Universal Link wins, then the
 /// platform's initial route.
@@ -24,6 +30,16 @@ String initialLocationFor({
   final fallback = platformDefault.trim();
   return fallback.isEmpty ? '/' : fallback;
 }
+
+/// Whether the app should listen for Universal Links on this platform.
+///
+/// Only a native iOS build receives them; web opens the URL directly and
+/// Android has no App Links handler.
+@visibleForTesting
+bool shouldListenForUniversalLinks({
+  required bool isWeb,
+  required TargetPlatform platform,
+}) => isNativeIos(isWeb: isWeb, platform: platform);
 
 /// Delivers Universal Links to the router.
 ///
@@ -45,7 +61,12 @@ class DeepLinkService {
   void Function(String location)? _navigate;
 
   static Stream<Uri>? _platformLinks() {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return null;
+    if (!shouldListenForUniversalLinks(
+      isWeb: kIsWeb,
+      platform: defaultTargetPlatform,
+    )) {
+      return null;
+    }
     return AppLinks().uriLinkStream;
   }
 

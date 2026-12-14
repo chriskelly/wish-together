@@ -86,7 +86,7 @@ do not add a route with a bare `builder` and no page. The page type is pinned by
   (WISH-TOGETHER-F) and expects the unavailable page, not a throwing build.
 - `test/core/app_urls_test.dart` pins the Universal-Link mapping: https/host/path allowlist,
   query encoding, and the debug-vs-release host sets.
-- `test/core/deep_links_test.dart` pins the startup queue and warm-link forwarding, including
-  the no-replay rule.
+- `test/core/deep_links_test.dart` pins the startup queue, warm-link forwarding (including the
+  no-replay rule), and the native-iOS gate decision.
 - `test/core/deep_link_config_test.dart` pins the AASA content, both hosting AASA settings,
   the entitlements split, and the disabled engine handler.

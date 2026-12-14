@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wishtogether/core/app_urls.dart';
 import 'package:wishtogether/core/deep_links.dart';
@@ -129,6 +130,28 @@ void main() {
       );
 
       expect(location, '/');
+    });
+  });
+
+  group('shouldListenForUniversalLinks', () {
+    test('listens on native iOS', () {
+      expect(
+        shouldListenForUniversalLinks(
+          isWeb: false,
+          platform: TargetPlatform.iOS,
+        ),
+        isTrue,
+      );
+    });
+
+    test('does not listen on web even when the browser reports iOS', () {
+      expect(
+        shouldListenForUniversalLinks(
+          isWeb: true,
+          platform: TargetPlatform.iOS,
+        ),
+        isFalse,
+      );
     });
   });
 

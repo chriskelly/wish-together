@@ -63,7 +63,7 @@ key. Secrets: `MATCH_GIT_URL`, `MATCH_PASSWORD`, `MATCH_GIT_PRIVATE_KEY`,
 upload, which also reads the `SENTRY_DSN` variable (see `docs/diagnostics.md` → Builds,
 environments and source maps).
 `fastlane/` holds the `Appfile`, `Matchfile`, and the `Fastfile` lanes (`testflight_release`,
-`app_store_release`); the same workflows pin Ruby `3.3`. The release lanes run
+`app_store_release`); the same workflows pin Ruby `4.0`. The release lanes run
 `flutter build ipa` and switch the project to manual signing with the match profile.
 `aps-environment` is `production` in `Runner.entitlements` (Release/Profile, used by
 TestFlight) and `development` in `Runner-Debug.entitlements` (Debug).

@@ -52,7 +52,7 @@ jobs:
     env:
       CI: true
       FLUTTER_VERSION: "3.47.7"
-      NODE_VERSION: "22"
+      NODE_VERSION: "26"
       APP_IDENTIFIER: gift.wishtogether
       DEVELOPMENT_TEAM: CD8XP2U645
       # Fallback only — App Store Connect build numbers are monotonic per app.

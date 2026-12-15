@@ -106,8 +106,11 @@ jobs:
       - name: Set up Ruby
         uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
         with:
-          ruby-version: "3.3"
+          ruby-version: "4.0"
           bundler-cache: true
+
+      - name: Check the bundle
+        run: bundle check
 
       - name: Load the Fastlane setup
         # Resolves the Gemfile/Gemfile.lock — a broken or conflicting dependency

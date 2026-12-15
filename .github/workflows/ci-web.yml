@@ -25,7 +25,7 @@ env:
   FIREBASE_TOOLS_VERSION: "15.39.0"
   # Pinned because the script steps below (Sentry identity, source-map strip) run
   # on it.
-  NODE_VERSION: "22"
+  NODE_VERSION: "26"
   # Preview channels expire after this long; the PR comment quotes the same value.
   PREVIEW_EXPIRES: "7d"
   # Evaluates to `pr-<number>` on pull requests; unused on push.

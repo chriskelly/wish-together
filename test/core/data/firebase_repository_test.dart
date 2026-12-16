@@ -247,6 +247,25 @@ void main() {
         expect(models.single.name, matchName);
       },
     );
+
+    test('listWhere should accept a FieldPath instance and return matching documents', () async {
+      const matchName = 'Match';
+      const otherName = 'Other';
+      await fakeFirestore.collection(testCollectionPath).add({
+        nameField: matchName,
+      });
+      await fakeFirestore.collection(testCollectionPath).add({
+        nameField: otherName,
+      });
+
+      final models = await repository.listWhere(
+        FieldPath(<String>[nameField]),
+        isEqualTo: matchName,
+      );
+
+      expect(models, hasLength(1));
+      expect(models.single.name, matchName);
+    });
   });
 
   group('FirebaseRepository diagnostics', () {

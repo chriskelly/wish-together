@@ -82,23 +82,21 @@ abstract class FirebaseRepository<T> {
 
   Stream<List<T>> streamAll() {
     return reportingStream(
-      instance
-          .collection(collectionPath)
-          .snapshots()
-          .map(
-            (snapshot) =>
-                snapshot.docs.map((doc) => fromFirestore(doc)).toList(),
-          ),
+      instance.collection(collectionPath).snapshots().map(_models),
       FirestoreOp.list,
     );
   }
 
+  /// Projects a query snapshot into models, in document order.
+  List<T> _models(QuerySnapshot<Map<String, dynamic>> snapshot) =>
+      snapshot.docs.map((doc) => fromFirestore(doc)).toList();
+
   /// Builds the query behind [streamWhere] and [listWhere].
   ///
-  /// Single source for the query shape and the model projection, so a one-shot
-  /// caller cannot silently diverge from a streaming one.
+  /// Single source for the query shape, so a one-shot caller cannot silently
+  /// diverge from a streaming one. [field] is a field name or a [FieldPath].
   Query<Map<String, dynamic>> _query(
-    String field, {
+    Object field, {
     Object? isEqualTo,
     Object? isNotEqualTo,
     Object? isLessThan,
@@ -129,8 +127,11 @@ abstract class FirebaseRepository<T> {
         );
   }
 
+  /// Streams the collection's documents matching [field] and its filters.
+  ///
+  /// [field] is a field name or a [FieldPath].
   Stream<List<T>> streamWhere(
-    String field, {
+    Object field, {
     Object? isEqualTo,
     Object? isNotEqualTo,
     Object? isLessThan,
@@ -157,17 +158,17 @@ abstract class FirebaseRepository<T> {
         whereIn: whereIn,
         whereNotIn: whereNotIn,
         isNull: isNull,
-      ).snapshots().map(
-        (snapshot) => snapshot.docs.map((doc) => fromFirestore(doc)).toList(),
-      ),
+      ).snapshots().map(_models),
       FirestoreOp.list,
     );
   }
 
   /// The one-shot counterpart to [streamWhere], for callers that need the
   /// current matches and cannot wait on a stream.
+  ///
+  /// [field] is a field name or a [FieldPath].
   Future<List<T>> listWhere(
-    String field, {
+    Object field, {
     Object? isEqualTo,
     Object? isNotEqualTo,
     Object? isLessThan,
@@ -195,7 +196,7 @@ abstract class FirebaseRepository<T> {
         whereNotIn: whereNotIn,
         isNull: isNull,
       ).get();
-      return snapshot.docs.map((doc) => fromFirestore(doc)).toList();
+      return _models(snapshot);
     });
   }
 

@@ -8,9 +8,11 @@ or a query. Paths are relative to `lib/core/`, then to the repository root.
 
 Holds a `FirebaseFirestore instance` (injectable via the `firestore:` constructor argument
 for tests), a `collectionPath` and its `collectionName` (the path's last segment).
-Provides generic `streamAll`, `streamWhere(...)`, `streamOne`, `get`, `add`, `update`,
-`updateData`, and `delete`. Subclasses implement `fromFirestore(DocumentSnapshot)` and
-`toFirestore(T)`.
+Provides generic `streamAll`, `streamWhere(...)`, `listWhere(...)`, `streamOne`, `get`,
+`add`, `update`, `updateData`, and `delete`. `streamWhere` and `listWhere` take a field
+name (`String`) or a `FieldPath`; `streamAll`, `streamWhere`, and `listWhere` share one
+private snapshot-to-model projection so streaming and one-shot callers cannot diverge.
+Subclasses implement `fromFirestore(DocumentSnapshot)` and `toFirestore(T)`.
 
 Every failed operation reports a `FirestoreErrorEvent` at this one seam, tagged with the
 `collectionName` and the structured code, and then behaves exactly as before: a future
@@ -24,9 +26,11 @@ model mapping too, so a `fromFirestore`/`toFirestore` `TypeError` is reported as
 An override that cannot use a base method (a different query shape, a batch commit) must
 call the **protected** `reportingFuture` / `reportingStream` instead of going to Firestore
 directly. Deleting one of those wrappers is a silent failure — it was the violation that
-made group-member loading (`streamUsersFromIds`) fail with no record at all. Report through
-the repository that owns the collection, so `collectionName` names the right one:
-`deleteWithItems` reports its item page read and batch commit through the `ItemRepository`.
+made group-member loading fail with no record at all; `UserRepository.streamUsersFromIds`
+now returns an empty stream for an empty id list and otherwise uses
+`streamWhere(FieldPath.documentId, whereIn: userIds)`. Report through the repository that
+owns the collection, so `collectionName` names the right one: `deleteWithItems` reports its
+item page read and batch commit through the `ItemRepository`.
 
 In the running app the instance comes from `getIt<FirebaseFirestore>()`, created by
 `createFirestoreInstance()`: `FirebaseFirestore.instance` when the build passes no

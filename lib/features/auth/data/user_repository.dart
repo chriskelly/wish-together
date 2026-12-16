@@ -52,16 +52,6 @@ class UserRepository extends FirebaseRepository<User> {
     if (userIds.isEmpty) {
       return Stream.value([]);
     }
-    return reportingStream(
-      instance
-          .collection(collectionPath)
-          .where(FieldPath.documentId, whereIn: userIds)
-          .snapshots()
-          .map(
-            (snapshot) =>
-                snapshot.docs.map((doc) => fromFirestore(doc)).toList(),
-          ),
-      FirestoreOp.list,
-    );
+    return streamWhere(FieldPath.documentId, whereIn: userIds);
   }
 }

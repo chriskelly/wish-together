@@ -8,7 +8,7 @@ class CreateItemUseCase {
     String name, {
     String? description,
     String? url,
-    int claimLimit = 1,
+    int claimLimit = Item.singleClaimLimit,
   }) async {
     final wishlistRepository = getIt<WishlistRepository>();
     final itemRepository = wishlistRepository.items(wishlistId);

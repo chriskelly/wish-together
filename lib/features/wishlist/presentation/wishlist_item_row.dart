@@ -201,7 +201,7 @@ class WishlistItemRow extends ConsumerWidget {
     if (item.isUnlimited) {
       return 'Unlimited claims';
     }
-    if (item.claimLimit == 1) {
+    if (item.claimLimit == Item.singleClaimLimit) {
       return '1 person can claim';
     }
     return '${item.claimLimit} people can claim';
@@ -223,12 +223,12 @@ class WishlistItemRow extends ConsumerWidget {
 
   /// A single-claim item never shows a count; multi and unlimited items do.
   String? _readerClaimSummary() =>
-      item.claimLimit == 1 ? null : _claimSummary();
+      item.claimLimit == Item.singleClaimLimit ? null : _claimSummary();
 
   Widget _buildClaimedStatus(BuildContext context) {
     final italic = _mutedTextStyle(context)
         .copyWith(fontStyle: FontStyle.italic);
-    if (item.claimLimit != 1) {
+    if (item.claimLimit != Item.singleClaimLimit) {
       return Text(_claimSummary(), style: italic);
     }
     if (item.claimCount > 0) {

@@ -76,8 +76,6 @@ class _ItemFormPageState extends State<ItemFormPage> {
   /// not stack a second copy of the same question.
   bool _askingLeave = false;
 
-  static const int _singleClaimLimit = 1;
-  static const int _unlimitedClaimLimit = 0;
   static const int _maximumClaimLimit = 99;
 
   /// How long an edit save may stay unacknowledged before it is reported. A
@@ -96,13 +94,13 @@ class _ItemFormPageState extends State<ItemFormPage> {
 
   bool get _isEditing => widget.item != null;
 
-  bool get _isUnlimited => _claimLimit == _unlimitedClaimLimit;
+  bool get _isUnlimited => _claimLimit == Item.unlimitedClaimLimit;
 
   /// The fewest claims the limit may be lowered to.
   ///
   /// An item that already has claims cannot be set below them: the claims stay
   /// on the document, so a lower limit would be an impossible state.
-  int get _minimumClaimLimit => math.max(_singleClaimLimit, _claimCount);
+  int get _minimumClaimLimit => math.max(Item.singleClaimLimit, _claimCount);
 
   /// The form's values as a save writes them: text trimmed, and the limit as
   /// the stepper holds it.
@@ -152,9 +150,9 @@ class _ItemFormPageState extends State<ItemFormPage> {
     );
     _linkController = TextEditingController(text: widget.item?.url ?? '');
     _claimCount = widget.item?.claimCount ?? 0;
-    final storedLimit = widget.item?.claimLimit ?? _singleClaimLimit;
-    _claimLimit = storedLimit == _unlimitedClaimLimit
-        ? _unlimitedClaimLimit
+    final storedLimit = widget.item?.claimLimit ?? Item.singleClaimLimit;
+    _claimLimit = storedLimit == Item.unlimitedClaimLimit
+        ? Item.unlimitedClaimLimit
         : math.max(storedLimit, _minimumClaimLimit);
     _savedDraft = _draft;
     widget.leaveGuard?.attach(_requestBrowserLeave);
@@ -399,7 +397,7 @@ class _ItemFormPageState extends State<ItemFormPage> {
               ? (unlimited) {
                   setState(() {
                     _claimLimit = unlimited
-                        ? _unlimitedClaimLimit
+                        ? Item.unlimitedClaimLimit
                         : _minimumClaimLimit;
                     _saveError = null;
                   });

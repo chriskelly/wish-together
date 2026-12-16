@@ -34,9 +34,9 @@ The area is split into `domain/`, `data/`, `application/` and
   confirmation.
 - `WishlistRepository extends FirebaseRepository<Wishlist>` — `items(wishlistId)` returns
   an `ItemRepository` bound to the sub-collection (reusing the same Firestore instance),
-  plus `addItemToWishlist`, `updateItemInWishlist`, `removeWishlistFromGroup`,
-  `listOwnedBy(ownerId)` (a one-shot query, for callers that cannot wait on a stream), and
-  `deleteWithItems(wishlistId)` (deletes every item, in batches, then the wishlist).
+  plus `removeWishlistFromGroup`, `listOwnedBy(ownerId)` (a one-shot query, for callers
+  that cannot wait on a stream), and `deleteWithItems(wishlistId)` (deletes every item, in
+  batches, then the wishlist).
 - `ItemRepository extends FirebaseRepository<Item>` — path `wishlists/{wishlistId}/items`;
   converts each claims value between a Firestore `Timestamp` and a `DateTime` (the map crosses
   `Item.toMap`/`fromMap` as ISO-8601 strings, like the old claim date).
@@ -54,7 +54,7 @@ The area is split into `domain/`, `data/`, `application/` and
     reset survives, because the reset deletes the map rather than blocking
     future claims; offline, the write queues as the reader's unclaim does.
   - `updateContent(itemId, name:, description:, url:, claimLimit:)` writes those four fields
-    and never `claims`; `WishlistRepository.updateItemInWishlist` delegates to it.
+    and never `claims`.
 - `ClaimLimitReachedException` lives in `domain/` so data and application can name the same
   condition.
 - Use cases: create/update wishlist; `CreateItemUseCase` and `UpdateItemUseCase` carry
@@ -84,8 +84,6 @@ The area is split into `domain/`, `data/`, `application/` and
   write landing after that empty read and before the parent delete is not covered; only a
   server-side cascade could close that window. A failed page read or commit reports
   `firestoreError` instead of failing silently.
-- An `Item` must have an id before it can be updated;
-  `WishlistRepository.updateItemInWishlist` throws `ArgumentError` otherwise.
 - Claim times are stored as Firestore `Timestamp`s but modeled as `DateTime`s; the conversion
   lives only in `ItemRepository`, so both the model and `fake_cloud_firestore` agree. A claim
   value that is not a Timestamp is dropped on read rather than failing the whole list; the

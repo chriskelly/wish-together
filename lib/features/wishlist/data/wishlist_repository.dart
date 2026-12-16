@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:wishtogether/core/data/firebase_repository.dart';
 import 'package:wishtogether/core/logging/app_event.dart';
 import 'package:wishtogether/features/wishlist/data/item_repository.dart';
-import 'package:wishtogether/features/wishlist/domain/item.dart';
 import 'package:wishtogether/features/wishlist/domain/wishlist.dart';
 
 class WishlistRepository extends FirebaseRepository<Wishlist> {
@@ -21,26 +20,6 @@ class WishlistRepository extends FirebaseRepository<Wishlist> {
 
   ItemRepository items(String wishlistId) {
     return ItemRepository(wishlistId, firestore: instance);
-  }
-
-  Future<void> addItemToWishlist(String wishlistId, Item item) {
-    return items(wishlistId).add(item);
-  }
-
-  Future<void> updateItemInWishlist(String wishlistId, Item item) {
-    // The item needs an ID to be updated correctly.
-    if (item.id == null) {
-      throw ArgumentError('Item must have an ID to be updated.');
-    }
-    // Field-scoped: a stale item copy must not be able to overwrite `claims`
-    // with the map it happened to carry.
-    return items(wishlistId).updateContent(
-      item.id!,
-      name: item.name,
-      description: item.description,
-      url: item.url,
-      claimLimit: item.claimLimit,
-    );
   }
 
   Future<void> removeWishlistFromGroup(

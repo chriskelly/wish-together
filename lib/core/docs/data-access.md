@@ -10,9 +10,10 @@ Holds a `FirebaseFirestore instance` (injectable via the `firestore:` constructo
 for tests), a `collectionPath` and its `collectionName` (the path's last segment).
 Provides generic `streamAll`, `streamWhere(...)`, `listWhere(...)`, `streamOne`, `get`,
 `add`, `update`, `updateData`, and `delete`. `streamWhere` and `listWhere` take a field
-name (`String`) or a `FieldPath`; `streamAll`, `streamWhere`, and `listWhere` share one
-private snapshot-to-model projection so streaming and one-shot callers cannot diverge.
-Subclasses implement `fromFirestore(DocumentSnapshot)` and `toFirestore(T)`.
+name (`String`), a `FieldPath`, or the `FieldPath.documentId` sentinel; `streamAll`,
+`streamWhere`, and `listWhere` share one private snapshot-to-model projection so streaming
+and one-shot callers cannot diverge. Subclasses implement `fromFirestore(DocumentSnapshot)`
+and `toFirestore(T)`.
 
 Every failed operation reports a `FirestoreErrorEvent` at this one seam, tagged with the
 `collectionName` and the structured code, and then behaves exactly as before: a future
@@ -27,7 +28,7 @@ An override that cannot use a base method (a different query shape, a batch comm
 call the **protected** `reportingFuture` / `reportingStream` instead of going to Firestore
 directly. Deleting one of those wrappers is a silent failure — it was the violation that
 made group-member loading fail with no record at all; `UserRepository.streamUsersFromIds`
-now returns an empty stream for an empty id list and otherwise uses
+returns an empty stream for an empty id list and otherwise delegates to
 `streamWhere(FieldPath.documentId, whereIn: userIds)`. Report through the repository that
 owns the collection, so `collectionName` names the right one: `deleteWithItems` reports its
 item page read and batch commit through the `ItemRepository`.

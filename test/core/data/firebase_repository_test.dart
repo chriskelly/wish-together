@@ -222,6 +222,31 @@ void main() {
       expect(models.length, 1);
       expect(models.first.name, matchName);
     });
+
+    test(
+      'listWhere should accept a FieldPath field and return matching documents',
+      () async {
+        const matchId = 'doc-match';
+        const matchName = 'Match';
+        const otherId = 'doc-other';
+        const otherName = 'Other';
+        await fakeFirestore.collection(testCollectionPath).doc(matchId).set({
+          nameField: matchName,
+        });
+        await fakeFirestore.collection(testCollectionPath).doc(otherId).set({
+          nameField: otherName,
+        });
+
+        final models = await repository.listWhere(
+          FieldPath.documentId,
+          whereIn: const <String>[matchId],
+        );
+
+        expect(models, hasLength(1));
+        expect(models.single.id, matchId);
+        expect(models.single.name, matchName);
+      },
+    );
   });
 
   group('FirebaseRepository diagnostics', () {
@@ -360,6 +385,19 @@ void main() {
       final stream = throwingRepository().streamWhere('name', isEqualTo: 'x');
 
       await expectLater(stream, emitsError(isA<TypeError>()));
+
+      final event = sink.eventsOf<FirestoreErrorEvent>().single;
+      expect(event.collection, 'items');
+      expect(event.op, FirestoreOp.list);
+    });
+
+    test('listWhere reports and rethrows a mapping failure', () async {
+      await fakeFirestore.collection(nestedPath).add({'name': 'x'});
+
+      await expectLater(
+        throwingRepository().listWhere('name', isEqualTo: 'x'),
+        throwsA(isA<TypeError>()),
+      );
 
       final event = sink.eventsOf<FirestoreErrorEvent>().single;
       expect(event.collection, 'items');

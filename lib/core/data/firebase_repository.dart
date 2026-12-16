@@ -94,7 +94,8 @@ abstract class FirebaseRepository<T> {
   /// Builds the query behind [streamWhere] and [listWhere].
   ///
   /// Single source for the query shape, so a one-shot caller cannot silently
-  /// diverge from a streaming one. [field] is a field name or a [FieldPath].
+  /// diverge from a streaming one. [field] is a field name (`String`), a
+  /// [FieldPath], or the `FieldPath.documentId` sentinel.
   Query<Map<String, dynamic>> _query(
     Object field, {
     Object? isEqualTo,
@@ -127,9 +128,10 @@ abstract class FirebaseRepository<T> {
         );
   }
 
-  /// Streams the collection's documents matching [field] and its filters.
+  /// Streams the collection's documents matching the filters on [field].
   ///
-  /// [field] is a field name or a [FieldPath].
+  /// [field] is a field name (`String`), a [FieldPath], or the
+  /// `FieldPath.documentId` sentinel.
   Stream<List<T>> streamWhere(
     Object field, {
     Object? isEqualTo,
@@ -166,7 +168,8 @@ abstract class FirebaseRepository<T> {
   /// The one-shot counterpart to [streamWhere], for callers that need the
   /// current matches and cannot wait on a stream.
   ///
-  /// [field] is a field name or a [FieldPath].
+  /// [field] is a field name (`String`), a [FieldPath], or the
+  /// `FieldPath.documentId` sentinel.
   Future<List<T>> listWhere(
     Object field, {
     Object? isEqualTo,

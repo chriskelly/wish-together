@@ -1,6 +1,12 @@
 class Item {
   static const String collectionName = 'items';
 
+  /// The classic single-claim limit: one person may claim the item.
+  static const int singleClaimLimit = 1;
+
+  /// The sentinel limit for unlimited claims.
+  static const int unlimitedClaimLimit = 0;
+
   final String? id;
   final String name;
   final String? description;
@@ -13,9 +19,9 @@ class Item {
   /// [DateTime]; only `ItemRepository` converts them at the Firestore boundary.
   final Map<String, DateTime> claims;
 
-  /// How many people may claim this item. `1` is the classic single claim,
-  /// `0` is unlimited and `n > 1` allows n claimants. A document without the
-  /// field reads as `1`.
+  /// How many people may claim this item. [singleClaimLimit] is the classic
+  /// single claim, [unlimitedClaimLimit] is unlimited and `n > 1` allows n
+  /// claimants. A document without the field reads as [singleClaimLimit].
   final int claimLimit;
 
   Item({
@@ -24,12 +30,12 @@ class Item {
     this.description,
     this.url,
     this.claims = const {},
-    this.claimLimit = 1,
+    this.claimLimit = singleClaimLimit,
   }) : assert(claimLimit >= 0, 'claimLimit cannot be negative');
 
   int get claimCount => claims.length;
 
-  bool get isUnlimited => claimLimit == 0;
+  bool get isUnlimited => claimLimit == unlimitedClaimLimit;
 
   bool get hasClaimRoom => isUnlimited || claimCount < claimLimit;
 
@@ -87,7 +93,9 @@ class Item {
       description: map['description'] as String?,
       url: map['url'] as String?,
       claims: claims,
-      claimLimit: rawLimit is int && rawLimit >= 0 ? rawLimit : 1,
+      claimLimit: rawLimit is int && rawLimit >= 0
+          ? rawLimit
+          : singleClaimLimit,
     );
   }
 

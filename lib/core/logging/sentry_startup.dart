@@ -163,6 +163,9 @@ class SentryStartup {
       ..enableAutoSessionTracking = true
       ..sendDefaultPii = false
       ..attachScreenshot = false
+      // The Flutter enricher otherwise loads the NOTICES asset for every
+      // event; a failed web fetch throws and can lose the original event.
+      ..reportPackages = false
       ..maxBreadcrumbs = 30
       // ConsoleSink already prints in debug; the SDK's own print breadcrumbs
       // would duplicate every record.

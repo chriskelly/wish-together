@@ -93,6 +93,7 @@ void main() {
       expect(options.enableAutoSessionTracking, isTrue);
       expect(options.sendDefaultPii, isFalse);
       expect(options.attachScreenshot, isFalse);
+      expect(options.reportPackages, isFalse);
       expect(options.maxBreadcrumbs, 30);
       expect(options.replay.sessionSampleRate, 0);
       expect(options.replay.onErrorSampleRate, 0);

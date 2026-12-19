@@ -21,7 +21,7 @@ Paths are relative to `lib/core/`, then to the repository root.
 | `FirebaseRepository<T>` | `data/firebase_repository.dart` | Abstract base for feature repositories. |
 | `resolveFirestoreDatabaseId` / `createFirestoreInstance` | `firestore_target.dart` | Build-time Firestore database selection (`WT_FIRESTORE_DATABASE`). |
 | `createRouter(AuthSession, {UserRepository?, String? initialLocation})` / `handleRedirect(...)` | `router.dart` | The `go_router` graph and the redirect contract. |
-| `RouteChangeRecorder` / `AuthListenable` | `router.dart` | The two instrumentation seams: one `routeChanged` per location change, and the auth transition that owns `AppLog.setUserRef`. |
+| `RouteChangeRecorder` / `AuthListenable` | `router.dart` | The two instrumentation seams: one `routeChanged` per visible route pattern change, and the auth transition that owns `AppLog.setUserRef`. |
 | `routeExtra<T>` / `RouteUnavailablePage` / `routeUnavailableMessage` | `route_state.dart` | The one sanctioned read of a navigation extra, and the fallback for a restore that rebuilds a route without it. |
 | `AppLog` / `LogSink` / `SessionContext` / `AppEvent` / `LogRecord` | `logging/` | The typed reporting seam (the facade is pure Dart; only the Sentry files know the SDK) and its vocabulary. |
 | `appOrigin` / `locationFromUniversalLink(...)` | `app_urls.dart` | Canonical URL and the allowlisted Universal-Link → location mapping. |

@@ -27,6 +27,7 @@ import 'package:wishtogether/features/group/presentation/join_group_page.dart';
 import 'package:wishtogether/features/wishlist/domain/item.dart';
 import 'package:wishtogether/features/wishlist/domain/wishlist.dart';
 import 'package:wishtogether/features/wishlist/presentation/item_form_page.dart';
+import 'package:wishtogether/features/wishlist/presentation/wishlist_details_page.dart';
 import 'package:wishtogether/features/wishlist/presentation/wishlist_form_page.dart';
 
 import '../support/router_state.dart';
@@ -382,16 +383,6 @@ void main() {
       getIt.registerSingleton<AppLog>(
         AppLog(session: testSession, sinks: <LogSink>[sink]),
       );
-      when(() => mockSession.uidChanges)
-          .thenAnswer((_) => const Stream<String?>.empty());
-      when(() => mockSession.currentUserId).thenReturn('user-1');
-      when(
-        () => mockUserRepository.getOrCreateUser(
-          any(),
-          email: any(named: 'email'),
-          phoneNumber: any(named: 'phoneNumber'),
-        ),
-      ).thenAnswer((_) async => User(id: 'user-1', displayName: 'Grace'));
     });
 
     tearDown(getIt.reset);
@@ -399,32 +390,66 @@ void main() {
     List<String> patterns() =>
         sink.eventsOf<RouteChangedEvent>().map((event) => event.route).toList();
 
-    GoRouter buildRouter({String? initialLocation}) {
-      final router = createRouter(
-        mockSession,
-        userRepository: mockUserRepository,
-        initialLocation: initialLocation,
+    GoRouter buildRecordingRouter({
+      String? initialLocation,
+      String? redirectWishlistTo,
+    }) {
+      final router = GoRouter(
+        initialLocation: initialLocation ?? HomePage.route,
+        redirect: (context, state) =>
+            redirectWishlistTo != null &&
+                state.uri.path.startsWith('/wishlist/')
+            ? redirectWishlistTo
+            : null,
+        routes: <RouteBase>[
+          GoRoute(
+            path: HomePage.route,
+            builder: (_, _) => const Scaffold(body: Text('home')),
+          ),
+          GoRoute(
+            path: LoginPage.route,
+            builder: (_, _) => const Scaffold(body: Text('login')),
+          ),
+          GoRoute(
+            path: JoinGroupPage.route,
+            builder: (_, _) => const Scaffold(body: Text('join')),
+          ),
+          GoRoute(
+            path: WishlistDetailsPage.route,
+            builder: (_, _) => const Scaffold(body: Text('wishlist')),
+          ),
+        ],
       );
+      RouteChangeRecorder.attach(router: router, log: getIt<AppLog>());
       addTearDown(router.dispose);
       return router;
     }
 
-    test('records a go() location as a route pattern', () async {
-      final router = buildRouter();
+    Future<void> pumpRouter(WidgetTester tester, GoRouter router) async {
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('records a go() location as a route pattern', (tester) async {
+      final router = buildRecordingRouter();
+      await pumpRouter(tester, router);
 
       router.go('/wishlist/abc123?tab=1');
-      await pumpEventQueue();
+      await tester.pumpAndSettle();
 
       expect(patterns(), contains('/wishlist/:id'));
     });
 
-    test('records one entry for two ids on the same route', () async {
-      final router = buildRouter();
+    testWidgets('records one entry for two ids on the same route', (
+      tester,
+    ) async {
+      final router = buildRecordingRouter();
+      await pumpRouter(tester, router);
 
       router.go('/wishlist/first');
-      await pumpEventQueue();
+      await tester.pumpAndSettle();
       router.go('/wishlist/second');
-      await pumpEventQueue();
+      await tester.pumpAndSettle();
 
       expect(
         patterns().where((pattern) => pattern == '/wishlist/:id'),
@@ -432,22 +457,83 @@ void main() {
       );
     });
 
-    test('does not record the initial location twice', () async {
-      buildRouter(initialLocation: '/join?group=123');
-
-      await pumpEventQueue();
+    testWidgets('does not record the initial location twice', (tester) async {
+      final router = buildRecordingRouter(initialLocation: '/join?group=123');
+      await pumpRouter(tester, router);
 
       expect(patterns(), isEmpty);
     });
 
-    test('never records a document id', () async {
-      final router = buildRouter();
+    testWidgets('never records a document id', (tester) async {
+      final router = buildRecordingRouter();
+      await pumpRouter(tester, router);
 
       router.go('/wishlist/abc123');
-      await pumpEventQueue();
+      await tester.pumpAndSettle();
 
       expect(patterns().join(' '), isNot(contains('abc123')));
     });
+
+    testWidgets('records the visible destination after a redirect', (
+      tester,
+    ) async {
+      final router = buildRecordingRouter(
+        redirectWishlistTo: '/login?redirect_to=%2Fwishlist%2Fabc123',
+      );
+      await pumpRouter(tester, router);
+
+      router.go('/wishlist/abc123');
+      await tester.pumpAndSettle();
+
+      expect(patterns(), <String>['/login']);
+      expect(patterns().join(' '), isNot(contains('abc123')));
+    });
+
+    testWidgets(
+      'records a redacted error route for an unknown location without throwing',
+      (tester) async {
+        final router = buildRecordingRouter();
+        await pumpRouter(tester, router);
+
+        router.go('/missing/abc123');
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(patterns(), <String>['/:id/:id']);
+        expect(patterns().join(' '), isNot(contains('abc123')));
+        expect(patterns().join(' '), isNot(contains('missing')));
+      },
+    );
+
+    testWidgets(
+      'records a redacted error route after redirecting to an unknown location',
+      (tester) async {
+        final router = buildRecordingRouter(
+          redirectWishlistTo: '/missing/abc123',
+        );
+        await pumpRouter(tester, router);
+
+        router.go('/wishlist/abc123');
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(patterns(), <String>['/:id/:id']);
+        expect(patterns().join(' '), isNot(contains('abc123')));
+        expect(patterns().join(' '), isNot(contains('missing')));
+        expect(patterns().join(' '), isNot(contains('wishlist')));
+      },
+    );
+
+    testWidgets(
+      'attaches without throwing or double-recording an error initial location',
+      (tester) async {
+        final router = buildRecordingRouter(initialLocation: '/missing/abc123');
+        await pumpRouter(tester, router);
+
+        expect(tester.takeException(), isNull);
+        expect(patterns(), isEmpty);
+      },
+    );
   });
 
   group('auth diagnostics', () {

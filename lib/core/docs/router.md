@@ -12,12 +12,18 @@ and whose `redirect` delegates to the pure function `handleRedirect(uriString, A
 missing `AppLog` so tests can build a router with only a `UserRepository`. It listens to the
 session's `uidChanges` (ids, not Firebase users) and reads `providerIds` from the session at
 the moment of the change, because the stream cannot carry the provider list.
-`RouteChangeRecorder` listens to the router's own route-information notifier, because
-`GoRouter.observers` sees only Navigator push/pop and would miss `go()`, redirects and deep
-links. It records one `routeChanged` per *pattern* change, seeded with the initial location, so
-startup and redirect re-entry are not double-logged; two ids on the same route are one record by
-design. The value is the *requested* location (go_router leaves the notifier at the pre-redirect
-URI), so a signed-out `/wishlist/abc` records `/wishlist/:id` before the router shows login.
+`RouteChangeRecorder` listens to `router.routerDelegate`, because `GoRouter.observers` sees only
+Navigator push/pop and would miss `go()`, redirects and deep links, while the route-information
+notifier does not notify on Navigator/AppBar/system back. It records one `routeChanged` per
+visible route *pattern* change, seeded with the initial location (from the route-information
+provider while the delegate configuration is still empty before mount), so startup and redirect
+re-entry are not double-logged; two ids on the same route are one record by design. The value is
+the *visible* location: a pushed page reports its own location, a pop reports the page
+underneath, and a redirect reports the destination the user landed on (a signed-out
+`/wishlist/abc` records `/login`). Error routes have an empty match list, so they report the
+redacted error location from `currentConfiguration.uri` rather than calling `router.state`.
+`startApp` still records the opened deep-link location first before the router resolves; if that
+redirects, the recorder follows with the visible destination.
 `createRouter` takes an optional `userRepository`, defaulting to
 `getIt<UserRepository>()`; `lib/main.dart` relies on that default, while tests and alternative
 composition roots may inject one. It also takes an optional `initialLocation` (a path such
@@ -73,7 +79,12 @@ do not add a route with a bare `builder` and no page. The page type is pinned by
   logged-in-without-name / logged-in-with-name matrix, including join-link redirects, with
   a mocked `AuthSession` and `UserRepository`; it also pins the `getIt<UserRepository>()`
   fallback and the create, item-edit, wishlist-edit and group-edit redirects and builders,
-  including their no-extra fallbacks.
+  including their no-extra fallbacks; its route-diagnostics tests mount routers and pin
+  visible-destination patterns for go, redirects, error routes, pattern dedupe and
+  initial-location seeding.
+- `test/features/auth/presentation/login_page_test.dart` pins that returning from `/verify` via
+  AppBar or system back retags later auth events `/login`, and that a signed-out startup deep
+  link records `/wishlist/:id` then `/login`.
 - `test/core/router_pages_test.dart` walks the configured route graph and pins every route to
   a `MaterialPage`, then pins a normal route at runtime, the unknown-location error page's
   Material chrome, and its Home action.

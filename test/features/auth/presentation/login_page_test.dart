@@ -10,7 +10,10 @@ import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:wishtogether/common/widgets/brand_hero.dart';
 import 'package:wishtogether/core/design_tokens.dart';
+import 'package:wishtogether/core/deep_links.dart';
+import 'package:wishtogether/core/logging/app_event.dart';
 import 'package:wishtogether/core/logging/app_log.dart';
+import 'package:wishtogether/core/logging/log_sink.dart';
 import 'package:wishtogether/core/router.dart';
 
 import '../../../core/logging/recording_sink.dart';
@@ -322,6 +325,45 @@ void main() {
       expect(find.textContaining('Google sign-in failed'), findsOneWidget);
       expect(find.text(googleSignInCancelledMessage), findsNothing);
     });
+
+    testWidgets('shows the existing failure text for a missing ID token', (
+      tester,
+    ) async {
+      // Arrange
+      when(() => authService.signInWithGoogle())
+          .thenThrow(const GoogleSignInMissingIdTokenException());
+      await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+
+      // Act
+      await tester.tap(find.text('Sign in with Google'));
+      await tester.pump();
+
+      // Assert
+      expect(find.textContaining('Google sign-in failed'), findsOneWidget);
+      expect(find.text(googleSignInCancelledMessage), findsNothing);
+    });
+
+    testWidgets(
+      'shows the existing failure text for a native unknown Google failure',
+      (tester) async {
+        // Arrange
+        when(() => authService.signInWithGoogle()).thenThrow(
+          const GoogleSignInException(
+            code: GoogleSignInExceptionCode.unknownError,
+            description: 'native failure',
+          ),
+        );
+        await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+
+        // Act
+        await tester.tap(find.text('Sign in with Google'));
+        await tester.pump();
+
+        // Assert
+        expect(find.textContaining('Google sign-in failed'), findsOneWidget);
+        expect(find.text(googleSignInCancelledMessage), findsNothing);
+      },
+    );
   });
 
   group('LoginPage web Google setup', () {
@@ -616,17 +658,20 @@ void main() {
   group('LoginPage opens the verification page', () {
     late MockAuthService authService;
     late MockUserRepository userRepository;
+    late RecordingSink sink;
 
     setUp(() async {
       await getIt.reset();
       authService = mockAuthService();
       userRepository = MockUserRepository();
+      sink = RecordingSink();
       when(() => authService.currentUserId).thenReturn(null);
       when(() => authService.uidChanges)
           .thenAnswer((_) => const Stream<String?>.empty());
       getIt.registerSingleton<AuthService>(authService);
+      getIt.registerSingleton<UserRepository>(userRepository);
       getIt.registerSingleton<AppLog>(
-        AppLog(session: testSession, sinks: const []),
+        AppLog(session: testSession, sinks: <LogSink>[sink]),
       );
     });
 
@@ -686,6 +731,110 @@ void main() {
       // dispose of the page: a browser-back is a different path from a rebuild.
       verify(() => authService.discardPendingPhoneSignIn()).called(1);
     });
+
+    testWidgets(
+      'tags login auth events with /login after AppBar back from verify',
+      (tester) async {
+        // Arrange
+        await openVerificationPage(tester);
+        expect(
+          sink.eventsOf<RouteChangedEvent>().map((event) => event.route),
+          <String>[VerificationPage.route],
+        );
+
+        // Act
+        await tester.tap(find.byType(BackButton));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        getIt<AppLog>().event(
+          const AuthStateEvent(
+            outcome: AuthOutcome.google,
+            code: googleMissingIdTokenCode,
+          ),
+        );
+
+        // Assert
+        expect(
+          sink.eventsOf<RouteChangedEvent>().map((event) => event.route),
+          <String>[VerificationPage.route, LoginPage.route],
+        );
+        expect(sink.records.last.toMap()['route'], LoginPage.route);
+        expect(sink.records.last.session.route, LoginPage.route);
+      },
+    );
+
+    testWidgets(
+      'tags login auth events with /login after system back from verify',
+      (tester) async {
+        // Arrange
+        await openVerificationPage(tester);
+        expect(find.byType(VerificationPage), findsOneWidget);
+
+        // Act
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        getIt<AppLog>().event(
+          const AuthStateEvent(
+            outcome: AuthOutcome.google,
+            code: googleMissingIdTokenCode,
+          ),
+        );
+
+        // Assert
+        expect(
+          sink.eventsOf<RouteChangedEvent>().map((event) => event.route),
+          <String>[VerificationPage.route, LoginPage.route],
+        );
+        expect(sink.records.last.toMap()['route'], LoginPage.route);
+        expect(sink.records.last.session.route, LoginPage.route);
+      },
+    );
+
+    testWidgets(
+      'records the opened deep link then visible login after a signed-out startup redirect',
+      (tester) async {
+        // Arrange: production startup seeds the opened deep link before the
+        // router resolves its signed-out redirect to login.
+        WishTogetherApp? mounted;
+        startApp(
+          links: DeepLinkService(links: const Stream<Uri>.empty()),
+          session: authService,
+          mount: (app) => mounted = app,
+          platformDefault: '/wishlist/abc123',
+        );
+
+        // Act
+        await tester.pumpWidget(mounted!);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        getIt<AppLog>().event(
+          const AuthStateEvent(
+            outcome: AuthOutcome.google,
+            code: googleMissingIdTokenCode,
+          ),
+        );
+
+        // Assert: the startup seed names the opened deep link, then the
+        // recorder follows the visible redirect destination.
+        expect(
+          sink.eventsOf<RouteChangedEvent>().map((event) => event.route),
+          <String>['/wishlist/:id', LoginPage.route],
+        );
+        expect(
+          sink.eventsOf<SessionStartEvent>().single.route,
+          '/wishlist/:id',
+        );
+        expect(sink.records.last.toMap()['route'], LoginPage.route);
+        expect(sink.records.last.session.route, LoginPage.route);
+        final wired = sink.records
+            .map((record) => record.toMap().values.join(' '))
+            .join(' ');
+        expect(wired, isNot(contains('abc123')));
+      },
+    );
   });
 
   group('LoginPage keyboard dismissal', () {

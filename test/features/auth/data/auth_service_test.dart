@@ -15,6 +15,7 @@ import 'package:wishtogether/core/logging/log_sink.dart';
 import 'package:wishtogether/core/service_locator.dart';
 import 'package:wishtogether/features/auth/data/apple_auth_error.dart';
 import 'package:wishtogether/features/auth/data/auth_service.dart';
+import 'package:wishtogether/features/auth/data/google_auth_error.dart';
 import 'package:wishtogether/features/auth/data/phone_verification.dart';
 
 import '../../../core/logging/recording_sink.dart';
@@ -1597,8 +1598,19 @@ void main() {
         throwsA(isA<GoogleSignInException>()),
       );
 
-      // Assert: a warning, not an AssertionError breadcrumb, and no exchange.
-      expect(sink.eventsOf<AuthStateEvent>().single.code, 'unknown-error');
+      // Assert: a distinct warning code, not an AssertionError breadcrumb,
+      // and no exchange.
+      expect(
+        sink.eventsOf<AuthStateEvent>().single.code,
+        googleMissingIdTokenCode,
+      );
+      expect(
+        sink.records.single.toMap()['error_code'],
+        googleMissingIdTokenCode,
+      );
+      expectNoSensitiveValues(sink.records, const <String>[
+        'Google returned no ID token.',
+      ]);
       verifyNever(() => mockAuth.signInWithCredential(any()));
     });
 
@@ -1626,8 +1638,53 @@ void main() {
         );
 
         // Assert
-        expect(sink.eventsOf<AuthStateEvent>().single.code, 'unknown-error');
+        expect(
+          sink.eventsOf<AuthStateEvent>().single.code,
+          googleMissingIdTokenCode,
+        );
+        expect(
+          sink.records.single.toMap()['error_code'],
+          googleMissingIdTokenCode,
+        );
+        expectNoSensitiveValues(sink.records, const <String>[
+          'Google returned no ID token.',
+        ]);
         verifyNever(() => user.reauthenticateWithCredential(any()));
+      },
+    );
+
+    test(
+      'keeps a native Google unknownError distinct from a missing token',
+      () async {
+        // Arrange
+        const nativeDescription = 'native plugin detail must not be logged';
+        final googleSignIn = MockGoogleSignIn();
+        stubGoogleInitialization(googleSignIn);
+        when(() => googleSignIn.authenticate()).thenThrow(
+          const GoogleSignInException(
+            code: GoogleSignInExceptionCode.unknownError,
+            description: nativeDescription,
+          ),
+        );
+        final service = AuthService(
+          auth: mockAuth,
+          isWeb: false,
+          googleSignIn: googleSignIn,
+        );
+
+        // Act & Assert
+        await expectLater(
+          service.signInWithGoogle(),
+          throwsA(isA<GoogleSignInException>()),
+        );
+
+        // Assert
+        final event = sink.eventsOf<AuthStateEvent>().single;
+        expect(event.code, 'unknown-error');
+        expect(event.code, isNot(googleMissingIdTokenCode));
+        expectNoSensitiveValues(sink.records, const <String>[
+          nativeDescription,
+        ]);
       },
     );
 
@@ -1766,9 +1823,19 @@ void main() {
       prepared.events.add(GoogleSignInAuthenticationEventSignIn(user: account));
       await pumpEventQueue();
 
-      // Assert: a warning, not AssertionError-shaped breadcrumb, and no
-      // credential exchange.
-      expect(sink.eventsOf<AuthStateEvent>().single.code, 'unknown-error');
+      // Assert: a distinct warning code, not AssertionError-shaped breadcrumb,
+      // and no credential exchange.
+      expect(
+        sink.eventsOf<AuthStateEvent>().single.code,
+        googleMissingIdTokenCode,
+      );
+      expect(
+        sink.records.single.toMap()['error_code'],
+        googleMissingIdTokenCode,
+      );
+      expectNoSensitiveValues(sink.records, const <String>[
+        'Google returned no ID token.',
+      ]);
       verifyNever(() => mockAuth.signInWithCredential(any()));
       verify(() => googleSignIn.signOut()).called(1);
     });

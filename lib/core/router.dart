@@ -68,38 +68,57 @@ class AuthListenable extends ChangeNotifier {
 UserRepository resolveUserRepository([UserRepository? injected]) =>
     injected ?? getIt<UserRepository>();
 
-/// Records one `routeChanged` per router location change.
+/// Records one `routeChanged` per visible route pattern change.
 ///
 /// `GoRouter.observers` only sees Navigator push/pop, so `go()`, redirects and
-/// deep links would be invisible there. The route-information notifier fires
-/// for every location change; the last-pattern gate keeps this to one record
-/// per change and stops a redirect re-entry from double-logging. The limitation
-/// is that two different ids on the same route (`/wishlist/a` → `/wishlist/b`)
-/// are one record, by design: the reported value is the pattern.
+/// deep links would be invisible there. The route-information notifier notifies
+/// for `go()`, `push()` and deep links, but not for Navigator/AppBar/system
+/// back, which left the session route at the pushed page after leaving it. The
+/// router delegate updates its configuration and notifies on every route
+/// change, including back navigation and redirect destinations; the
+/// last-pattern gate keeps this to one record per pattern change. Two different
+/// ids on the same route (`/wishlist/a` → `/wishlist/b`) are one record, by
+/// design: the reported value is the pattern.
 ///
-/// The value is the *requested* location: go_router leaves the notifier at the
-/// pre-redirect URI, so after a redirect it names the destination the user
-/// asked for, not the page finally rendered (a signed-out `/wishlist/abc`
-/// records `/wishlist/:id`, then the router shows login).
+/// The value is the *visible* location: a pushed page reports its own
+/// location, a pop reports the page underneath, and a redirect reports the
+/// destination the user landed on (a signed-out `/wishlist/abc` records
+/// `/login`). Error routes have no matches, so they report the redacted error
+/// location instead of reading `router.state`. The provider is only the seed
+/// before the router mounts, while the delegate configuration is empty.
 class RouteChangeRecorder {
   RouteChangeRecorder._(this._router, this._log, this._lastPattern);
 
   /// Starts recording; the listener lives with the router.
   static void attach({required GoRouter router, required AppLog log}) {
-    final recorder = RouteChangeRecorder._(router, log, _patternOf(router));
-    router.routeInformationProvider.addListener(recorder._onLocationChanged);
+    final seed =
+        _visiblePattern(router) ??
+        redactRoute(router.routeInformationProvider.value.uri.toString());
+    final recorder = RouteChangeRecorder._(router, log, seed);
+    router.routerDelegate.addListener(recorder._onRouteChanged);
   }
 
   final GoRouter _router;
   final AppLog _log;
   String _lastPattern;
 
-  static String _patternOf(GoRouter router) =>
-      redactRoute(router.routeInformationProvider.value.uri.toString());
+  /// The redacted pattern of the visible page, or null before the delegate has
+  /// a configuration. Error routes carry no matches, so they report their own
+  /// URI instead of reading `router.state`.
+  static String? _visiblePattern(GoRouter router) {
+    final configuration = router.routerDelegate.currentConfiguration;
+    if (configuration.isError) {
+      return redactRoute(configuration.uri.toString());
+    }
+    if (configuration.isEmpty) {
+      return null;
+    }
+    return redactRoute(router.state.uri.toString());
+  }
 
-  void _onLocationChanged() {
-    final pattern = _patternOf(_router);
-    if (pattern == _lastPattern) {
+  void _onRouteChanged() {
+    final pattern = _visiblePattern(_router);
+    if (pattern == null || pattern == _lastPattern) {
       return;
     }
     _lastPattern = pattern;

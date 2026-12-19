@@ -218,14 +218,14 @@ class AuthService implements AuthSession {
   /// The Firebase credential for an authenticated Google account.
   ///
   /// v7 separates authentication from authorization: authentication yields
-  /// only an idToken, which is all Firebase needs.
+  /// only an idToken, which is all Firebase needs. A missing token throws
+  /// [GoogleSignInMissingIdTokenException] so native sign-in, the web sign-in
+  /// event and re-authentication all report `google-missing-id-token` instead
+  /// of the plugin's broad `unknown-error`.
   OAuthCredential _googleCredential(GoogleSignInAccount account) {
     final idToken = account.authentication.idToken;
     if (idToken == null) {
-      throw const GoogleSignInException(
-        code: GoogleSignInExceptionCode.unknownError,
-        description: 'Google returned no ID token.',
-      );
+      throw const GoogleSignInMissingIdTokenException();
     }
     return GoogleAuthProvider.credential(idToken: idToken);
   }

@@ -32,7 +32,7 @@ SDK.
 | `sentryLevelFor`, `shouldCapture`, `scrubEvent`, `scrubBreadcrumb` | `sentry_policy.dart` | The level mapping and the second line of defence (see `docs/redaction.md`). |
 | `SentryStartup`, `BuildIdentity`, `readBuildIdentity` | `sentry_startup.dart` | The Sentry option values as pure data, plus the web/iOS build identity. |
 | `appLogOrNull`, `authOutcomeFor`, `createLaunchDiagnostics` | `diagnostics.dart` | Null-safe accessor, the auth-outcome mapping and the launch composition. |
-| `RouteChangeRecorder` | `../router.dart` | Records one `routeChanged` per router location change. |
+| `RouteChangeRecorder` | `../router.dart` | Records one `routeChanged` per visible route pattern change. |
 | `SupportCodeTile` | `../../common/widgets/support_code_tile.dart` | The six-character code with a copy action. |
 
 ## Invariants
@@ -74,8 +74,9 @@ The startup creates one `SessionContext.create(...)` per launch and an `AppLog` 
 `ConsoleSink` and, when a DSN exists, `SentrySink`, and registers it in the locator. `startApp`
 seeds the session route from the resolved start location — a queued Universal Link, else the
 platform's initial route (the browser path and query on web), else `/` — and emits
-`sessionStart`; `RouteChangeRecorder` reports later location changes, and the auth listener
-reports the transition. `LogRecord.toMap()` is what a sink serialises, `SentrySink` maps it to a
+`sessionStart`; `RouteChangeRecorder` reports later visible-route pattern changes (including
+returns from pushed pages and redirect destinations), and the auth listener reports the
+transition. `LogRecord.toMap()` is what a sink serialises, `SentrySink` maps it to a
 breadcrumb (and an event for errors/warnings), and Sentry's `beforeSend`/`beforeBreadcrumb`
 re-check the allowlist.
 

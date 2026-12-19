@@ -77,6 +77,17 @@ void main() {
       expect(result, isFalse);
     });
 
+    test('does not treat a missing ID token as a cancellation', () {
+      // Arrange
+      const error = GoogleSignInMissingIdTokenException();
+
+      // Act
+      final result = isGoogleSignInCancellation(error);
+
+      // Assert
+      expect(result, isFalse);
+    });
+
     test('does not treat a non-Google error as a cancellation', () {
       // Arrange
       final error = StateError('not a Google failure');
@@ -90,6 +101,37 @@ void main() {
   });
 
   group('googleSignInFailureCode', () {
+    test('maps a missing ID token to its own code', () {
+      // Pinned contract value for Sentry queries; intended wire code.
+      const expectedCode = 'google-missing-id-token';
+      const error = GoogleSignInMissingIdTokenException();
+
+      // Act
+      final code = googleSignInFailureCode(error);
+
+      // Assert
+      expect(code, expectedCode);
+      expect(code, googleMissingIdTokenCode);
+      expect(redactCode(code), code);
+    });
+
+    test('keeps a plugin unknownError as unknown-error', () {
+      // Arrange
+      const expectedCode = 'unknown-error';
+      const error = GoogleSignInException(
+        code: GoogleSignInExceptionCode.unknownError,
+        description: 'native failure detail',
+      );
+
+      // Act
+      final code = googleSignInFailureCode(error);
+
+      // Assert
+      expect(code, expectedCode);
+      expect(code, isNot(googleMissingIdTokenCode));
+      expect(redactCode(code), code);
+    });
+
     test('keeps a single-word enum name', () {
       // Arrange
       const error = GoogleSignInException(

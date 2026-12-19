@@ -31,7 +31,9 @@ The area is split into `domain/`, `data/`, `application/` and
   `renderButton` plus `authenticationEvents`. A cancellation (native `canceled`, or
   the plugin's `unknownError` with `access_denied` / `popup_closed_by_user`) stays a
   breadcrumb; every other Google failure records one `authState` warning with the
-  kebab-case enum code. Phone auth is **split by platform**: web uses
+  kebab-case enum code, except an authenticated account with no ID token, which reports
+  `google-missing-id-token` instead of the plugin's `unknown-error`. Phone auth is
+  **split by platform**: web uses
   `startWebPhoneSignIn(...)` (which calls `FirebaseAuth.signInWithPhoneNumber` and keeps the
   returned `ConfirmationResult`) and `confirmPhoneCode(...)` (which confirms it); native uses
   `verifyPhoneNumber(...)` plus `signInWithPhoneCredential(...)`. `confirmPhoneCode(...)` is
@@ -158,7 +160,8 @@ session, `AuthListenable` drops the signed-in state at the same moment; the
   instance and the per-platform client ids; native idToken-only sign-in and reauthentication;
   web event exchange, the single subscription and the ignored sign-out event;
   cancellation breadcrumbs; kebab-case
-  warnings; missing idTokens; a pending or failed initialization that must not block sign-out
+  warnings; missing idTokens (the distinct `google-missing-id-token` code); a pending or
+  failed initialization that must not block sign-out
   or deletion; deletion's link-aware bounded revocation; and the cleanup/sign-out failure
   logging. It also covers `deleteAccount` (delete then revoke, the signed-out no-op, and a
   failed revocation still counting as success), every re-authentication path,

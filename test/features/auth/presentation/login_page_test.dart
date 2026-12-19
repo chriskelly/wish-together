@@ -322,6 +322,46 @@ void main() {
       expect(find.textContaining('Google sign-in failed'), findsOneWidget);
       expect(find.text(googleSignInCancelledMessage), findsNothing);
     });
+
+    testWidgets('shows the existing failure text for a missing ID token', (
+      tester,
+    ) async {
+      // Arrange
+      when(() => authService.signInWithGoogle()).thenThrow(
+        const GoogleSignInMissingIdTokenException(),
+      );
+      await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+
+      // Act
+      await tester.tap(find.text('Sign in with Google'));
+      await tester.pump();
+
+      // Assert
+      expect(find.textContaining('Google sign-in failed'), findsOneWidget);
+      expect(find.text(googleSignInCancelledMessage), findsNothing);
+    });
+
+    testWidgets(
+      'shows the existing failure text for a native unknown Google failure',
+      (tester) async {
+        // Arrange
+        when(() => authService.signInWithGoogle()).thenThrow(
+          const GoogleSignInException(
+            code: GoogleSignInExceptionCode.unknownError,
+            description: 'native failure',
+          ),
+        );
+        await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+
+        // Act
+        await tester.tap(find.text('Sign in with Google'));
+        await tester.pump();
+
+        // Assert
+        expect(find.textContaining('Google sign-in failed'), findsOneWidget);
+        expect(find.text(googleSignInCancelledMessage), findsNothing);
+      },
+    );
   });
 
   group('LoginPage web Google setup', () {

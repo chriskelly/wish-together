@@ -123,10 +123,11 @@ class WishlistDetailsPage extends ConsumerWidget {
       IconButton(
         icon: const Icon(Icons.edit),
         onPressed: () {
-          context.pushNamed(
+          // goNamed makes the edit path the browser address, so reload and
+          // browser back reopen the editor by id.
+          context.goNamed(
             WishlistFormPage.editRouteName,
             pathParameters: {'id': wishlist.id!},
-            extra: wishlist,
           );
         },
         tooltip: 'Edit Wishlist',

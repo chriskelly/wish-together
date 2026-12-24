@@ -43,9 +43,15 @@ getIt leaves presentation.
 ## Reads and commands
 
 - A read is `StreamProvider.family<T, String>(..., isAutoDispose: true)` named after the state.
-  The family argument is the entity id. Watch it in the page and render the `AsyncValue` with
-  `ListContentBuilder` (or the page's own loading/error branches). Do not call `ref.watch` inside
-  an `entityWidgetBuilder`; that callback runs during a descendant's build.
+  The family argument is the entity id; a sub-collection read may use a composite record key,
+  e.g. `wishlistItemProvider` keyed `(wishlistId, itemId)`, and still stays auto-disposed. Watch
+  it in the page and render the `AsyncValue` with `ListContentBuilder` (or the page's own
+  loading/error branches). Do not call `ref.watch` inside an `entityWidgetBuilder`; that
+  callback runs during a descendant's build.
+- `EntityEditLoader<T>` (`lib/core/entity_edit_page.dart`) renders an edit route's form from its
+  provider: the retained `AsyncValue.value` wins over a later stream error so a loaded form
+  stays in place, and a terminal initial error renders `EntityNotFoundPage` and stops watching
+  after the frame so the auto-disposed stream cancels; leaving and re-entering is the retry.
 - Do not create a `StreamBuilder` or `FutureBuilder` with a freshly built stream or future: every
   rebuild starts the read again instead of keeping the single read the provider owns.
 - A command is a `Notifier<TState>` with one `busyItemId`-style field. Its methods call the use

@@ -9,8 +9,10 @@ The app receives iOS Universal Links through `app_links`, not Flutter's built-in
 twice).
 
 - The canonical URL is `<origin>/join?group=<id>` (plus `/group/<id>` and `/wishlist/<id>`).
-  Web uses `usePathUrlStrategy()`, so routes are real paths. Legacy `/#/…` hash links are
-  **not** supported and land on `/`.
+  Web uses `usePathUrlStrategy()`, so routes are real paths. The edit paths
+  (`/wishlist/<id>/edit`, `/wishlist/<id>/item/<itemId>/edit`, `/group/<id>/edit`) are web and
+  router paths only; the iOS Universal Link allowlist and AASA do not include them. Legacy
+  `/#/…` hash links are **not** supported and land on `/`.
 - `web/.well-known/apple-app-site-association` is deployed as a static file and lists only
   those three paths. Both `firebase.json` and `firebase.staging.json` set
   `"appAssociation": "NONE"` (otherwise Hosting generates a `/*` file) and serve the AASA

@@ -89,6 +89,14 @@ Breadcrumb facts: the SDK keeps the last **30**, and messages are the event name
   parameters — for example `field=id`, `field=timestamp`, `field=title`, `field=event`,
   `field=environment`, `field=release` — and `per_page=50`; without them it answers
   `No columns selected`.
+- Release-health sessions endpoint: `GET /organizations/chris-kelly/sessions/?project=wish-together&start=<iso>&end=<iso>&interval=1d&field=sum(session)&field=count_unique(user)`.
+  Add `environment=production` for live builds only and `groupBy=release&groupBy=environment`
+  for a breakdown. Use it to check whether the app is reporting at all: sessions count iOS app
+  launches from the release-health envelope path, so they exist even when no error event was
+  sent. They are **not** in the outcomes API — `stats_v2` with `category=session` reads zero
+  even when sessions exist — and the project-level `/projects/.../sessions/` path answers 404;
+  use the organization path. With `interval=1d` the window rounds to whole days; use
+  `interval=1h` for exact-window totals.
 - Event links: follow the format in Reading a report.
 
 **Production-only is best-effort.** `environment:production` is the filter, and each build tags
@@ -102,8 +110,13 @@ the `testflight` environment; no ancestry check exists for them.
 
 An empty result is **never** proof. Check, in order:
 
-1. Did the session have anything to report? A healthy launch captures no error, and breadcrumbs
-   are not searchable — they only travel attached to an event.
+1. Did the app report at all in the window? Check the release-health session count for the
+   window (see Searching issues and events). Active production sessions prove the project and
+   DSN receive app traffic, so a zero-error result is a quiet week rather than a dead pipeline;
+   zero sessions too points to no usage or a reporting gap. Sessions still do not prove the Dart
+   error path can deliver: they come from the iOS envelope path that bypasses `beforeSend`, and
+   web sends none. A healthy launch captures no error anyway, and breadcrumbs are not
+   searchable — they only travel attached to an event.
 2. Sentry → **Stats** for the window: accepted versus dropped, with the reason (quota, rate
    limit, inbound filter, invalid).
 3. **Inbound Filters** and the client key's rate limit, each of which reports its own dropped

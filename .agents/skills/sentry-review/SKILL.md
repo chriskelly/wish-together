@@ -69,5 +69,10 @@ handled/dismissed entry to pending; `status` lists the ledger with Sentry links.
 ## 4. Empty or limited windows
 
 If there are no new issues, run the checklist in `docs/sentry-operations.md` → Before concluding
-"nothing happened" (stats, inbound filters, quota). Report what you checked; never "all clear".
+"nothing happened" (sessions, stats, inbound filters, quota). Check the window's session count
+with `GET /organizations/chris-kelly/sessions/` (`project=wish-together`, `environment=production`;
+parameters in `docs/sentry-operations.md` → Searching issues and events) and report it: active
+production sessions mean the app was reporting and had a quiet week; zero sessions as well means
+no usage or a reporting gap. Do not use outcomes `stats_v2` `category=session` — it is not
+release-health sessions and reads zero. Report what you checked; never "all clear".
 If the report has a Limitations section, repeat it in your summary.

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'log_record.dart';
@@ -10,7 +12,11 @@ import 'session_context.dart';
 /// An interface, not a static reference, so the mapping can be asserted in a VM
 /// test without an SDK transport.
 abstract class SentryTransport {
-  /// Writes the six scope tags and the derived user reference.
+  /// Applies scope values for [session] to the SDK scope.
+  ///
+  /// [session] is unsanitised and may be hand-built: an implementation must
+  /// derive its tags and user reference through `scopeTagsFor` rather than
+  /// reading `session.route` or `session.userRef` directly.
   void applyScope(SessionContext session);
 
   /// Adds one breadcrumb.
@@ -32,12 +38,20 @@ abstract class SentryTransport {
 /// owns delivery, and the `LogSink` contract keeps the method for sinks that do
 /// buffer.
 class LiveSentryTransport implements SentryTransport {
-  LiveSentryTransport();
+  /// Creates the live transport.
+  ///
+  /// [configureScope] defaults to [Sentry.configureScope]; tests inject it so
+  /// they can apply a real [Scope] without initialising the SDK.
+  LiveSentryTransport({
+    FutureOr<void> Function(ScopeCallback callback)? configureScope,
+  }) : _configureScope = configureScope ?? Sentry.configureScope;
+
+  final FutureOr<void> Function(ScopeCallback callback) _configureScope;
 
   @override
   void applyScope(SessionContext session) {
     final tags = scopeTagsFor(session);
-    Sentry.configureScope((scope) {
+    _configureScope((scope) {
       for (final entry in tags.entries) {
         scope.setTag(entry.key, entry.value);
       }
@@ -67,8 +81,9 @@ class LiveSentryTransport implements SentryTransport {
 ///
 /// Every record is a breadcrumb; the error and warning families are also
 /// events (see [shouldCapture]). The scope is written from the record's own
-/// session snapshot, so `setUserRef` reaches Sentry without the facade having
-/// to notify sinks.
+/// session snapshot through `scopeTagsFor`, so the route is redacted and an
+/// invalid `user_ref` is never applied; `setUserRef` reaches Sentry without
+/// the facade having to notify sinks.
 ///
 /// The transport calls are not awaited: the SDK runs their synchronous prefix
 /// (enqueueing) before its first `await`, so the scope write is visible to the

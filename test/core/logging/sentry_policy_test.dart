@@ -7,9 +7,9 @@ import 'package:wishtogether/core/logging/session_context.dart';
 import 'package:wishtogether/core/logging/redaction.dart';
 
 import 'recording_sink.dart';
+import 'sentry_fixtures.dart';
 
 const String route = '/wishlist/:id';
-const String userRef = '0123456789ab';
 const String deniedCode = 'permission-denied';
 
 SessionContext session({String? withUserRef = userRef}) =>
@@ -198,6 +198,55 @@ void main() {
 
       expect(tags.containsKey('user_ref'), isFalse);
       expect(tags, hasLength(5));
+    });
+
+    test('gates a hand-built session with a raw-uid user_ref', () {
+      final tags = scopeTagsFor(unsafeSession);
+
+      expect(tags, <String, String>{
+        'support_code': testSession.supportCode,
+        'session_id': testSession.sessionId,
+        'build': testSession.build,
+        'platform': testSession.platform,
+        'route': route,
+      });
+    });
+
+    test('gates a hand-built session with a malformed user_ref', () {
+      final tags = scopeTagsFor(malformedSession);
+
+      expect(tags, <String, String>{
+        'support_code': testSession.supportCode,
+        'session_id': testSession.sessionId,
+        'build': testSession.build,
+        'platform': testSession.platform,
+        'route': route,
+      });
+    });
+
+    test('redacts an id-bearing route when the user_ref is valid', () {
+      final tags = scopeTagsFor(idRouteSafeUserSession);
+
+      expect(tags, <String, String>{
+        'support_code': testSession.supportCode,
+        'session_id': testSession.sessionId,
+        'build': testSession.build,
+        'platform': testSession.platform,
+        'route': route,
+        'user_ref': userRef,
+      });
+    });
+
+    test('drops a raw-uid user_ref when the route is already safe', () {
+      final tags = scopeTagsFor(safeRouteRawUserSession);
+
+      expect(tags, <String, String>{
+        'support_code': testSession.supportCode,
+        'session_id': testSession.sessionId,
+        'build': testSession.build,
+        'platform': testSession.platform,
+        'route': rootRoute,
+      });
     });
 
     test('uses only tag keys the scrubber accepts', () {

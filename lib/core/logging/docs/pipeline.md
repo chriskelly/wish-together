@@ -29,7 +29,7 @@ SDK.
 | `SessionContext` | `session_context.dart` | Immutable identifiers of one launch, plus the pure id helpers. |
 | `logRecordKeys`, `redactRoute`, `redactCollection`, `redactCode`, `readErrorCode` | `redaction.dart` | The allowlist and the redactions every record passes through (see `docs/redaction.md`). |
 | `SentrySink` / `SentryTransport` | `sentry_sink.dart` | One breadcrumb per record; errors and warnings are also events. The transport isolates the SDK statics so the mapping is testable. |
-| `sentryLevelFor`, `shouldCapture`, `scrubEvent`, `scrubBreadcrumb` | `sentry_policy.dart` | The level mapping and the second line of defence (see `docs/redaction.md`). |
+| `sentryLevelFor`, `scopeTagsFor`, `shouldCapture`, `scrubEvent`, `scrubBreadcrumb` | `sentry_policy.dart` | The level mapping, scope tags and the second line of defence (see `docs/redaction.md`). |
 | `SentryStartup`, `BuildIdentity`, `readBuildIdentity` | `sentry_startup.dart` | The Sentry option values as pure data, plus the web/iOS build identity. |
 | `appLogOrNull`, `authOutcomeFor`, `createLaunchDiagnostics` | `diagnostics.dart` | Null-safe accessor, the auth-outcome mapping and the launch composition. |
 | `RouteChangeRecorder` | `../router.dart` | Records one `routeChanged` per visible route pattern change. |
@@ -62,9 +62,11 @@ SDK.
   needs to find afterwards.
 - **The scope is written from the record's own session**, not from a second writer: the auth
   listener calls `setUserRef` and then emits an `AuthStateEvent`, so both the `user_ref` tag and
-  `SentryUser` follow on sign-in and clear on sign-out. The six tag names come from
-  `scopeTagsFor`; `user_ref` is *removed* when signed out, not left behind, so one account's
-  signed-out activity cannot be attributed to it.
+  `SentryUser` follow on sign-in and clear on sign-out. `scopeTagsFor` uses the same six tag
+  names, passes `route` through `redactRoute` and emits `user_ref` only when `isUserRef` accepts
+  it. When `user_ref` is absent — signed out or an invalid hand-built value — `LiveSentryTransport`
+  removes the tag and clears `SentryUser` instead of leaving the previous account's reference
+  behind.
 
 ## Data flow
 

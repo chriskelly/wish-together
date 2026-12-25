@@ -1,3 +1,4 @@
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:wishtogether/core/service_locator.dart';
@@ -27,7 +28,7 @@ void main() {
       getIt.reset();
     });
 
-    test('should update wishlist name', () async {
+    test('should update only the wishlist name', () async {
       // Arrange
       const wishlistId = 'wishlist123';
       const newName = 'Updated Wishlist Name';
@@ -37,7 +38,7 @@ void main() {
         ownerId: 'owner123',
       );
 
-      when(() => mockWishlistRepository.update(any(), any()))
+      when(() => mockWishlistRepository.updateData(any(), any()))
           .thenAnswer((_) async => {});
 
       // Act
@@ -45,16 +46,22 @@ void main() {
 
       // Assert
       verify(
-        () => mockWishlistRepository.update(
-          wishlistId,
-          any(
-            that: predicate<Wishlist>(
-              (wishlist) =>
-                  wishlist.name == newName && wishlist.id == wishlistId,
-            ),
-          ),
-        ),
+        () => mockWishlistRepository.updateData(wishlistId, {'name': newName}),
       ).called(1);
+      verifyNever(() => mockWishlistRepository.update(any(), any()));
+    });
+
+    test('should throw without writing when the wishlist has no id', () async {
+      // Arrange
+      final wishlist = Wishlist(name: 'Old Name', ownerId: 'owner123');
+
+      // Act & Assert
+      await expectLater(
+        updateWishlistUseCase.execute(wishlist, 'New Name'),
+        throwsA(isA<TypeError>()),
+      );
+      verifyNever(() => mockWishlistRepository.updateData(any(), any()));
+      verifyNever(() => mockWishlistRepository.update(any(), any()));
     });
 
     test('should propagate exceptions from WishlistRepository', () async {
@@ -65,7 +72,7 @@ void main() {
         ownerId: 'owner123',
       );
       final exception = Exception('Failed to update wishlist');
-      when(() => mockWishlistRepository.update(any(), any()))
+      when(() => mockWishlistRepository.updateData(any(), any()))
           .thenThrow(exception);
 
       // Act & Assert
@@ -74,5 +81,50 @@ void main() {
         throwsException,
       );
     });
+
+    test(
+      'rename keeps a concurrently shared group and changes only name',
+      () async {
+        // Arrange: a form holds a stale copy while another device shares it.
+        final fakeFirestore = FakeFirebaseFirestore();
+        final wishlistRepository = WishlistRepository(firestore: fakeFirestore);
+        const wishlistId = 'wishlist123';
+        const ownerId = 'owner123';
+        const originalGroupId = 'groupA';
+        const concurrentGroupId = 'groupB';
+        const newName = 'Updated Wishlist Name';
+        final wishlistDoc = fakeFirestore
+            .collection(Wishlist.collectionName)
+            .doc(wishlistId);
+        await wishlistDoc.set({
+          'name': 'Old Name',
+          'ownerId': ownerId,
+          'sharedWithGroups': [originalGroupId],
+        });
+        final staleWishlist = Wishlist(
+          id: wishlistId,
+          name: 'Old Name',
+          ownerId: ownerId,
+          sharedWithGroups: [originalGroupId],
+        );
+        await wishlistDoc.update({
+          'sharedWithGroups': [originalGroupId, concurrentGroupId],
+        });
+        getIt.reset();
+        getIt.registerSingleton<WishlistRepository>(wishlistRepository);
+
+        // Act
+        await updateWishlistUseCase.execute(staleWishlist, newName);
+
+        // Assert: the concurrent share survives, and the final document has
+        // only `name` changed from the pre-rename state.
+        final after = (await wishlistDoc.get()).data()!;
+        expect(after, {
+          'name': newName,
+          'ownerId': ownerId,
+          'sharedWithGroups': [originalGroupId, concurrentGroupId],
+        });
+      },
+    );
   });
 }

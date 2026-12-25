@@ -35,7 +35,7 @@ concurrency:
 
 env:
   # Match `rules_tests/package.json`; bump both together.
-  FIREBASE_TOOLS_VERSION: "15.39.0"
+  FIREBASE_TOOLS_VERSION: "16.0.1"
 
 jobs:
   rules:
@@ -71,11 +71,11 @@ jobs:
           '
 
       - name: Set up Java
-        # The Firestore emulator is a JVM process and needs a JDK on PATH.
+        # The Firestore emulator is a JVM process and needs JDK 25 on PATH.
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
 
       - name: Cache the Firestore emulator
         # The `rules` job is the only gate in front of a production publish, so a

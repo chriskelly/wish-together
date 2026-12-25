@@ -176,10 +176,11 @@ class WishlistItemRow extends ConsumerWidget {
       Expanded(child: _buildOwnerStatus(context)),
       ListItemActions(
         onEdit: () {
-          context.pushNamed(
+          // goNamed makes the edit path the browser address, so reload and
+          // browser back reopen the editor by id.
+          context.goNamed(
             ItemFormPage.editRouteName,
             pathParameters: {'id': wishlistId, 'itemId': item.id!},
-            extra: EditItemRouteArgs(item),
           );
         },
         onDelete: () => _deleteItem(context, ref, item.id!),

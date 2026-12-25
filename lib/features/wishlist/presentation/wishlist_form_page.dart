@@ -1,11 +1,34 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wishtogether/common/widgets/button_loading_indicator.dart';
 import 'package:wishtogether/common/widgets/primary_app_bar.dart';
+import 'package:wishtogether/core/entity_edit_page.dart';
 import 'package:wishtogether/core/service_locator.dart';
 import 'package:wishtogether/features/wishlist/application/create_wishlist_use_case.dart';
 import 'package:wishtogether/features/wishlist/application/update_wishlist_use_case.dart';
 import 'package:wishtogether/features/wishlist/domain/wishlist.dart';
+import 'package:wishtogether/features/wishlist/presentation/providers/wishlist_details_providers.dart';
+
+class WishlistEditPage extends ConsumerWidget {
+  static const String notFoundTitle = 'Wishlist Not Found';
+  static const String notFoundMessage =
+      'This wishlist is unavailable or no longer exists.';
+
+  final String wishlistId;
+
+  const WishlistEditPage({super.key, required this.wishlistId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return EntityEditLoader<Wishlist>(
+      watch: (ref) => ref.watch(wishlistProvider(wishlistId)),
+      notFoundTitle: notFoundTitle,
+      notFoundMessage: notFoundMessage,
+      builder: (wishlist) => WishlistFormPage(wishlist: wishlist),
+    );
+  }
+}
 
 class WishlistFormPage extends StatefulWidget {
   static const String createRoute = '/create-wishlist';

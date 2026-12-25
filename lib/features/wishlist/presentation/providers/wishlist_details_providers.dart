@@ -19,6 +19,15 @@ final wishlistItemsProvider = StreamProvider.family<List<Item>, String>(
   isAutoDispose: true,
 );
 
+/// One item document, keyed by its wishlist and item ids for the edit route.
+final wishlistItemProvider =
+    StreamProvider.family<Item, ({String wishlistId, String itemId})>(
+      (ref, key) => ref
+          .watch(itemRepositoryProvider(key.wishlistId))
+          .streamOne(key.itemId),
+      isAutoDispose: true,
+    );
+
 /// The clock the details page uses to classify old claims. Tests override it
 /// with a fixed time so their claim fixtures never drift into stale.
 final wishlistNowProvider = Provider<DateTime>(

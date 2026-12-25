@@ -13,7 +13,6 @@ import 'package:wishtogether/core/providers.dart';
 import 'package:wishtogether/features/auth/domain/user.dart';
 import 'package:wishtogether/features/auth/presentation/home_page.dart';
 import 'package:wishtogether/features/group/application/share_wishlist_with_group_use_case.dart';
-import 'package:wishtogether/features/group/domain/group.dart';
 import 'package:wishtogether/features/group/presentation/group_form_page.dart';
 import 'package:wishtogether/features/group/presentation/group_member_row.dart';
 import 'package:wishtogether/features/group/presentation/group_wishlist_row.dart';
@@ -60,7 +59,7 @@ class GroupDetailsPage extends ConsumerWidget {
     return Scaffold(
       appBar: PrimaryAppBar(
         title: group.name,
-        actions: _buildAppBarActions(context, group, isOwner),
+        actions: _buildAppBarActions(context, isOwner),
       ),
       body: SingleChildScrollView(
         // Page margin, then the room the Share Wishlist button needs below the
@@ -88,11 +87,7 @@ class GroupDetailsPage extends ConsumerWidget {
     body: const Center(child: Text('Group not found.')),
   );
 
-  List<Widget> _buildAppBarActions(
-    BuildContext context,
-    Group group,
-    bool isOwner,
-  ) {
+  List<Widget> _buildAppBarActions(BuildContext context, bool isOwner) {
     if (!isOwner) return [];
 
     return [
@@ -103,11 +98,14 @@ class GroupDetailsPage extends ConsumerWidget {
       ),
       IconButton(
         icon: const Icon(Icons.edit),
-        onPressed: () => context.pushNamed(
-          GroupFormPage.editRouteName,
-          pathParameters: {'id': groupId},
-          extra: group,
-        ),
+        onPressed: () {
+          // goNamed makes the edit path the browser address, so reload and
+          // browser back reopen the editor by id.
+          context.goNamed(
+            GroupFormPage.editRouteName,
+            pathParameters: {'id': groupId},
+          );
+        },
         tooltip: 'Edit Group',
       ),
     ];

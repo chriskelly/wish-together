@@ -47,7 +47,11 @@ The area is split into `domain/`, `data/`, `application/` and
   two cannot disagree.
 - `GroupDetailsPage` gates the edit and copy-invite actions on `isOwner`; everyone else gets Leave.
   Without a signed-in uid it drops the owner actions, Leave and the Share button; the section's
-  add control still opens the share dialog, which makes no query and lists nothing.
+  add control still opens the share dialog, which makes no query and lists nothing. The edit
+  action uses `goNamed` so the edit path is the browser address; the edit page loads the group by
+  path id through `EntityEditLoader` and `groupProvider`, so a reload or direct URL opens the
+  editor, and missing or unreadable groups show `EntityNotFoundPage`. Opening the edit URL
+  directly renders the form for a signed-in reader, while the rules deny a non-owner rename.
 - `ShareWishlistWithGroupUseCase` rewrites the wishlist's `sharedWithGroups` with the group id
   added only when absent, which is what makes a repeated share harmless.
 - The group's "Shared Wishlists" list is the set of wishlists whose `sharedWithGroups`

@@ -1,16 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:wishtogether/core/entity_edit_page.dart';
 import 'package:wishtogether/core/logging/app_event.dart';
 import 'package:wishtogether/core/logging/app_log.dart';
 import 'package:wishtogether/core/logging/log_sink.dart';
-
-import 'logging/recording_sink.dart';
-
 import 'package:wishtogether/core/logging/session_context.dart';
+import 'package:wishtogether/core/providers.dart';
 import 'package:wishtogether/core/router.dart';
 import 'package:wishtogether/core/route_state.dart';
 import 'package:wishtogether/core/service_locator.dart';
@@ -21,20 +22,51 @@ import 'package:wishtogether/features/auth/presentation/home_page.dart';
 import 'package:wishtogether/features/auth/presentation/login_page.dart';
 import 'package:wishtogether/features/auth/presentation/profile_page.dart';
 import 'package:wishtogether/features/auth/presentation/verification_page.dart';
+import 'package:wishtogether/features/group/application/create_group_use_case.dart';
+import 'package:wishtogether/features/group/application/update_group_use_case.dart';
+import 'package:wishtogether/features/group/data/group_repository.dart';
 import 'package:wishtogether/features/group/domain/group.dart';
 import 'package:wishtogether/features/group/presentation/group_form_page.dart';
 import 'package:wishtogether/features/group/presentation/join_group_page.dart';
+import 'package:wishtogether/features/wishlist/application/create_item_use_case.dart';
+import 'package:wishtogether/features/wishlist/application/create_wishlist_use_case.dart';
+import 'package:wishtogether/features/wishlist/application/reset_claims_use_case.dart';
+import 'package:wishtogether/features/wishlist/application/update_item_use_case.dart';
+import 'package:wishtogether/features/wishlist/application/update_wishlist_use_case.dart';
+import 'package:wishtogether/features/wishlist/data/item_repository.dart';
+import 'package:wishtogether/features/wishlist/data/wishlist_repository.dart';
 import 'package:wishtogether/features/wishlist/domain/item.dart';
 import 'package:wishtogether/features/wishlist/domain/wishlist.dart';
 import 'package:wishtogether/features/wishlist/presentation/item_form_page.dart';
 import 'package:wishtogether/features/wishlist/presentation/wishlist_details_page.dart';
 import 'package:wishtogether/features/wishlist/presentation/wishlist_form_page.dart';
 
+import 'logging/recording_sink.dart';
 import '../support/router_state.dart';
 
 class MockAuthSession extends Mock implements AuthSession {}
 
 class MockUserRepository extends Mock implements UserRepository {}
+
+class MockWishlistRepository extends Mock implements WishlistRepository {}
+
+class MockGroupRepository extends Mock implements GroupRepository {}
+
+class MockItemRepository extends Mock implements ItemRepository {}
+
+class MockCreateWishlistUseCase extends Mock implements CreateWishlistUseCase {}
+
+class MockUpdateWishlistUseCase extends Mock implements UpdateWishlistUseCase {}
+
+class MockCreateGroupUseCase extends Mock implements CreateGroupUseCase {}
+
+class MockUpdateGroupUseCase extends Mock implements UpdateGroupUseCase {}
+
+class MockCreateItemUseCase extends Mock implements CreateItemUseCase {}
+
+class MockUpdateItemUseCase extends Mock implements UpdateItemUseCase {}
+
+class MockResetClaimsUseCase extends Mock implements ResetClaimsUseCase {}
 
 const joinPath = '/join?group=123';
 
@@ -681,29 +713,6 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
-
-    testWidgets('a deep link without route args falls back to the list', (
-      tester,
-    ) async {
-      final router = GoRouter(
-        initialLocation: '/wishlist/w1',
-        routes: [
-          GoRoute(
-            path: '/wishlist/:id',
-            builder: (context, state) => const Scaffold(body: Text('list')),
-            routes: [itemFormPageEditRoute()],
-          ),
-        ],
-      );
-      addTearDown(router.dispose);
-      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-
-      router.go('/wishlist/w1/item/i1/edit');
-      await tester.pumpAndSettle();
-
-      expect(find.text('list'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
   });
 
   group('route extras', () {
@@ -839,54 +848,12 @@ void main() {
       expect(widget.leaveGuard, same(args.leaveGuard));
     });
 
-    testWidgets('an item edit without args is unavailable', (tester) async {
-      final context = await pumpRouterContext(tester);
-      final router = newRouter();
-      const wishlistId = 'w1';
-
-      final widget = pageChild(
-        itemFormPageEditRoute(),
-        context,
-        stateFixture(
-          router,
-          location: '/wishlist/$wishlistId/item/i1/edit',
-          pathParameters: const <String, String>{
-            'id': wishlistId,
-            'itemId': 'i1',
-          },
-        ),
-      );
-
-      expect(widget, isA<RouteUnavailablePage>());
-    });
-
-    testWidgets('an item edit without args returns to the list', (
+    testWidgets('an item edit redirect without an extra is allowed', (
       tester,
     ) async {
       final context = await pumpRouterContext(tester);
       final router = newRouter();
       const wishlistId = 'w1';
-
-      final redirected = await itemFormPageEditRoute().redirect!(
-        context,
-        stateFixture(
-          router,
-          location: '/wishlist/$wishlistId/item/i1/edit',
-          pathParameters: const <String, String>{
-            'id': wishlistId,
-            'itemId': 'i1',
-          },
-        ),
-      );
-
-      expect(redirected, '/wishlist/$wishlistId');
-    });
-
-    testWidgets('an item edit with args is allowed', (tester) async {
-      final context = await pumpRouterContext(tester);
-      final router = newRouter();
-      const wishlistId = 'w1';
-      final args = EditItemRouteArgs(Item(name: 'Lamp'));
 
       final allowed = await itemFormPageEditRoute().redirect!(
         context,
@@ -897,65 +864,220 @@ void main() {
             'id': wishlistId,
             'itemId': 'i1',
           },
-          extra: args,
         ),
       );
 
       expect(allowed, isNull);
     });
 
-    testWidgets('an item edit with args builds the form', (tester) async {
+    testWidgets('an item edit redirect without a parent id goes home', (
+      tester,
+    ) async {
+      final context = await pumpRouterContext(tester);
+      final router = newRouter();
+
+      final redirected = await itemFormPageEditRoute().redirect!(
+        context,
+        stateFixture(
+          router,
+          location: '/wishlist/item/i1/edit',
+          pathParameters: const <String, String>{'itemId': 'i1'},
+        ),
+      );
+
+      expect(redirected, HomePage.route);
+    });
+
+    testWidgets('an item edit redirect with a blank parent id goes home', (
+      tester,
+    ) async {
+      final context = await pumpRouterContext(tester);
+      final router = newRouter();
+
+      final redirected = await itemFormPageEditRoute().redirect!(
+        context,
+        stateFixture(
+          router,
+          location: '/wishlist/item/i1/edit',
+          pathParameters: const <String, String>{'id': '  ', 'itemId': 'i1'},
+        ),
+      );
+
+      expect(redirected, HomePage.route);
+    });
+
+    testWidgets(
+      'an item edit redirect without an item id returns to the list',
+      (tester) async {
+        final context = await pumpRouterContext(tester);
+        final router = newRouter();
+        const wishlistId = 'w1';
+
+        final redirected = await itemFormPageEditRoute().redirect!(
+          context,
+          stateFixture(
+            router,
+            location: '/wishlist/$wishlistId/item/edit',
+            pathParameters: const <String, String>{'id': wishlistId},
+          ),
+        );
+
+        expect(redirected, '/wishlist/$wishlistId');
+      },
+    );
+
+    testWidgets(
+      'an item edit redirect with a blank item id returns to the list',
+      (tester) async {
+        final context = await pumpRouterContext(tester);
+        final router = newRouter();
+        const wishlistId = 'w1';
+
+        final redirected = await itemFormPageEditRoute().redirect!(
+          context,
+          stateFixture(
+            router,
+            location: '/wishlist/$wishlistId/item/edit',
+            pathParameters: const <String, String>{
+              'id': wishlistId,
+              'itemId': '  ',
+            },
+          ),
+        );
+
+        expect(redirected, '/wishlist/$wishlistId');
+      },
+    );
+
+    testWidgets('an item edit builder without an extra builds the edit page', (
+      tester,
+    ) async {
       final context = await pumpRouterContext(tester);
       final router = newRouter();
       const wishlistId = 'w1';
-      final args = EditItemRouteArgs(Item(name: 'Lamp'));
+      const itemId = 'i1';
 
       final widget = pageChild(
         itemFormPageEditRoute(),
         context,
         stateFixture(
           router,
-          location: '/wishlist/$wishlistId/item/i1/edit',
+          location: '/wishlist/$wishlistId/item/$itemId/edit',
           pathParameters: const <String, String>{
             'id': wishlistId,
-            'itemId': 'i1',
+            'itemId': itemId,
           },
-          extra: args,
         ),
-      ) as ItemFormPage;
+      ) as ItemEditPage;
 
-      expect(widget.item, same(args.item));
-      expect(widget.leaveGuard, same(args.leaveGuard));
+      expect(widget.wishlistId, wishlistId);
+      expect(widget.itemId, itemId);
+      expect(widget.leaveGuard, isNotNull);
     });
 
-    testWidgets('a wishlist edit without its extra returns to the list', (
+    testWidgets('an item edit route exits through the edit page guard', (
+      tester,
+    ) async {
+      final context = await pumpRouterContext(tester);
+      final router = newRouter();
+      final route = itemFormPageEditRoute();
+      final state = stateFixture(
+        router,
+        location: '/wishlist/w1/item/i1/edit',
+        pathParameters: const <String, String>{'id': 'w1', 'itemId': 'i1'},
+      );
+      final editPage = pageChild(route, context, state) as ItemEditPage;
+      editPage.leaveGuard.attach(() async => false);
+
+      expect(await route.onExit!(context, state), isFalse);
+    });
+
+    testWidgets('an item edit builder without a parent id is not found', (
+      tester,
+    ) async {
+      final context = await pumpRouterContext(tester);
+      final router = newRouter();
+
+      final widget = pageChild(
+        itemFormPageEditRoute(),
+        context,
+        stateFixture(
+          router,
+          location: '/wishlist/item/i1/edit',
+          pathParameters: const <String, String>{'itemId': 'i1'},
+        ),
+      ) as EntityNotFoundPage;
+
+      expect(widget.title, ItemEditPage.notFoundTitle);
+      expect(widget.message, ItemEditPage.notFoundMessage);
+    });
+
+    testWidgets('an item edit builder with a blank parent id is not found', (
+      tester,
+    ) async {
+      final context = await pumpRouterContext(tester);
+      final router = newRouter();
+
+      final widget = pageChild(
+        itemFormPageEditRoute(),
+        context,
+        stateFixture(
+          router,
+          location: '/wishlist/item/i1/edit',
+          pathParameters: const <String, String>{'id': '  ', 'itemId': 'i1'},
+        ),
+      ) as EntityNotFoundPage;
+
+      expect(widget.title, ItemEditPage.notFoundTitle);
+      expect(widget.message, ItemEditPage.notFoundMessage);
+    });
+
+    testWidgets('an item edit builder without an item id is not found', (
+      tester,
+    ) async {
+      final context = await pumpRouterContext(tester);
+      final router = newRouter();
+
+      final widget = pageChild(
+        itemFormPageEditRoute(),
+        context,
+        stateFixture(
+          router,
+          location: '/wishlist/w1/item/edit',
+          pathParameters: const <String, String>{'id': 'w1'},
+        ),
+      ) as EntityNotFoundPage;
+
+      expect(widget.title, ItemEditPage.notFoundTitle);
+      expect(widget.message, ItemEditPage.notFoundMessage);
+    });
+
+    testWidgets('an item edit builder with a blank item id is not found', (
+      tester,
+    ) async {
+      final context = await pumpRouterContext(tester);
+      final router = newRouter();
+
+      final widget = pageChild(
+        itemFormPageEditRoute(),
+        context,
+        stateFixture(
+          router,
+          location: '/wishlist/w1/item/edit',
+          pathParameters: const <String, String>{'id': 'w1', 'itemId': '  '},
+        ),
+      ) as EntityNotFoundPage;
+
+      expect(widget.title, ItemEditPage.notFoundTitle);
+      expect(widget.message, ItemEditPage.notFoundMessage);
+    });
+
+    testWidgets('a wishlist edit redirect without an extra is allowed', (
       tester,
     ) async {
       final context = await pumpRouterContext(tester);
       final router = newRouter();
       const wishlistId = 'w1';
-
-      final redirected = await wishlistFormPageEditRoute().redirect!(
-        context,
-        stateFixture(
-          router,
-          location: '/wishlist/$wishlistId/edit',
-          pathParameters: const <String, String>{'id': wishlistId},
-        ),
-      );
-
-      expect(redirected, '/wishlist/$wishlistId');
-    });
-
-    testWidgets('a wishlist edit with its extra is allowed', (tester) async {
-      final context = await pumpRouterContext(tester);
-      final router = newRouter();
-      const wishlistId = 'w1';
-      final wishlist = Wishlist(
-        id: wishlistId,
-        name: 'Birthday',
-        ownerId: 'owner',
-      );
 
       final allowed = await wishlistFormPageEditRoute().redirect!(
         context,
@@ -963,88 +1085,127 @@ void main() {
           router,
           location: '/wishlist/$wishlistId/edit',
           pathParameters: const <String, String>{'id': wishlistId},
-          extra: wishlist,
         ),
       );
 
       expect(allowed, isNull);
     });
 
-    testWidgets('a wishlist edit without its extra is unavailable', (
+    testWidgets('a wishlist edit redirect without an id goes home', (
       tester,
     ) async {
       final context = await pumpRouterContext(tester);
       final router = newRouter();
-      const wishlistId = 'w1';
+
+      final redirected = await wishlistFormPageEditRoute().redirect!(
+        context,
+        stateFixture(router, location: '/wishlist/edit'),
+      );
+
+      expect(redirected, HomePage.route);
+    });
+
+    testWidgets('a wishlist edit redirect with a blank id goes home', (
+      tester,
+    ) async {
+      final context = await pumpRouterContext(tester);
+      final router = newRouter();
+
+      final redirected = await wishlistFormPageEditRoute().redirect!(
+        context,
+        stateFixture(
+          router,
+          location: '/wishlist/edit',
+          pathParameters: const <String, String>{'id': '  '},
+        ),
+      );
+
+      expect(redirected, HomePage.route);
+    });
+
+    testWidgets(
+      'a wishlist edit builder without an extra builds the edit page',
+      (tester) async {
+        final context = await pumpRouterContext(tester);
+        final router = newRouter();
+        const wishlistId = 'w1';
+
+        final widget = pageChild(
+          wishlistFormPageEditRoute(),
+          context,
+          stateFixture(
+            router,
+            location: '/wishlist/$wishlistId/edit',
+            pathParameters: const <String, String>{'id': wishlistId},
+          ),
+        ) as WishlistEditPage;
+
+        expect(widget.wishlistId, wishlistId);
+      },
+    );
+
+    testWidgets('a wishlist edit keeps a non-blank id untrimmed', (
+      tester,
+    ) async {
+      final context = await pumpRouterContext(tester);
+      final router = newRouter();
+      const rawId = ' w1 ';
 
       final widget = pageChild(
         wishlistFormPageEditRoute(),
         context,
         stateFixture(
           router,
-          location: '/wishlist/$wishlistId/edit',
-          pathParameters: const <String, String>{'id': wishlistId},
+          location: '/wishlist/edit',
+          pathParameters: const <String, String>{'id': rawId},
         ),
-      );
+      ) as WishlistEditPage;
 
-      expect(widget, isA<RouteUnavailablePage>());
+      expect(widget.wishlistId, rawId);
     });
 
-    testWidgets('a wishlist edit with its extra builds the form', (
+    testWidgets('a wishlist edit builder without an id is not found', (
       tester,
     ) async {
       final context = await pumpRouterContext(tester);
       final router = newRouter();
-      const wishlistId = 'w1';
-      final wishlist = Wishlist(
-        id: wishlistId,
-        name: 'Birthday',
-        ownerId: 'owner',
-      );
+
+      final widget = pageChild(
+        wishlistFormPageEditRoute(),
+        context,
+        stateFixture(router, location: '/wishlist/edit'),
+      ) as EntityNotFoundPage;
+
+      expect(widget.title, WishlistEditPage.notFoundTitle);
+      expect(widget.message, WishlistEditPage.notFoundMessage);
+    });
+
+    testWidgets('a wishlist edit builder with a blank id is not found', (
+      tester,
+    ) async {
+      final context = await pumpRouterContext(tester);
+      final router = newRouter();
 
       final widget = pageChild(
         wishlistFormPageEditRoute(),
         context,
         stateFixture(
           router,
-          location: '/wishlist/$wishlistId/edit',
-          pathParameters: const <String, String>{'id': wishlistId},
-          extra: wishlist,
+          location: '/wishlist/edit',
+          pathParameters: const <String, String>{'id': '  '},
         ),
-      );
+      ) as EntityNotFoundPage;
 
-      expect(widget, isA<WishlistFormPage>());
+      expect(widget.title, WishlistEditPage.notFoundTitle);
+      expect(widget.message, WishlistEditPage.notFoundMessage);
     });
 
-    testWidgets('a group edit without its extra returns to the group', (
+    testWidgets('a group edit redirect without an extra is allowed', (
       tester,
     ) async {
       final context = await pumpRouterContext(tester);
       final router = newRouter();
       const groupId = 'g1';
-
-      final redirected = await groupFormPageEditRoute().redirect!(
-        context,
-        stateFixture(
-          router,
-          location: '/group/$groupId/edit',
-          pathParameters: const <String, String>{'id': groupId},
-        ),
-      );
-
-      expect(redirected, '/group/$groupId');
-    });
-
-    testWidgets('a group edit with its extra is allowed', (tester) async {
-      final context = await pumpRouterContext(tester);
-      final router = newRouter();
-      const groupId = 'g1';
-      final group = Group(
-        id: groupId,
-        name: 'Family',
-        ownerId: 'owner',
-        members: const <String>['owner'],
-      );
 
       final allowed = await groupFormPageEditRoute().redirect!(
         context,
@@ -1052,14 +1213,45 @@ void main() {
           router,
           location: '/group/$groupId/edit',
           pathParameters: const <String, String>{'id': groupId},
-          extra: group,
         ),
       );
 
       expect(allowed, isNull);
     });
 
-    testWidgets('a group edit without its extra is unavailable', (
+    testWidgets('a group edit redirect without an id goes home', (
+      tester,
+    ) async {
+      final context = await pumpRouterContext(tester);
+      final router = newRouter();
+
+      final redirected = await groupFormPageEditRoute().redirect!(
+        context,
+        stateFixture(router, location: '/group/edit'),
+      );
+
+      expect(redirected, HomePage.route);
+    });
+
+    testWidgets('a group edit redirect with a blank id goes home', (
+      tester,
+    ) async {
+      final context = await pumpRouterContext(tester);
+      final router = newRouter();
+
+      final redirected = await groupFormPageEditRoute().redirect!(
+        context,
+        stateFixture(
+          router,
+          location: '/group/edit',
+          pathParameters: const <String, String>{'id': '  '},
+        ),
+      );
+
+      expect(redirected, HomePage.route);
+    });
+
+    testWidgets('a group edit builder without an extra builds the edit page', (
       tester,
     ) async {
       final context = await pumpRouterContext(tester);
@@ -1074,34 +1266,45 @@ void main() {
           location: '/group/$groupId/edit',
           pathParameters: const <String, String>{'id': groupId},
         ),
-      );
+      ) as GroupEditPage;
 
-      expect(widget, isA<RouteUnavailablePage>());
+      expect(widget.groupId, groupId);
     });
 
-    testWidgets('a group edit with its extra builds the form', (tester) async {
+    testWidgets('a group edit builder without an id is not found', (
+      tester,
+    ) async {
       final context = await pumpRouterContext(tester);
       final router = newRouter();
-      const groupId = 'g1';
-      final group = Group(
-        id: groupId,
-        name: 'Family',
-        ownerId: 'owner',
-        members: const <String>['owner'],
-      );
+
+      final widget = pageChild(
+        groupFormPageEditRoute(),
+        context,
+        stateFixture(router, location: '/group/edit'),
+      ) as EntityNotFoundPage;
+
+      expect(widget.title, GroupEditPage.notFoundTitle);
+      expect(widget.message, GroupEditPage.notFoundMessage);
+    });
+
+    testWidgets('a group edit builder with a blank id is not found', (
+      tester,
+    ) async {
+      final context = await pumpRouterContext(tester);
+      final router = newRouter();
 
       final widget = pageChild(
         groupFormPageEditRoute(),
         context,
         stateFixture(
           router,
-          location: '/group/$groupId/edit',
-          pathParameters: const <String, String>{'id': groupId},
-          extra: group,
+          location: '/group/edit',
+          pathParameters: const <String, String>{'id': '  '},
         ),
-      );
+      ) as EntityNotFoundPage;
 
-      expect(widget, isA<GroupFormPage>());
+      expect(widget.title, GroupEditPage.notFoundTitle);
+      expect(widget.message, GroupEditPage.notFoundMessage);
     });
 
     testWidgets('a wrong-typed verification extra shows the invalid link', (
@@ -1137,5 +1340,313 @@ void main() {
       expect(find.text('Invalid invitation link.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  group('edit route deep links', () {
+    const wishlistId = 'w1';
+    const itemId = 'i1';
+    const groupId = 'g1';
+    final wishlist = Wishlist(
+      id: wishlistId,
+      name: 'Birthday',
+      ownerId: 'owner',
+    );
+    final item = Item(id: itemId, name: 'Desk lamp');
+    final group = Group(
+      id: groupId,
+      name: 'Family',
+      ownerId: 'owner',
+      members: const <String>['owner'],
+    );
+
+    late MockWishlistRepository wishlistRepository;
+    late MockGroupRepository groupRepository;
+    late MockItemRepository itemRepository;
+    late MockAuthSession authSession;
+
+    setUp(() async {
+      await getIt.reset();
+      getIt.registerSingleton<CreateWishlistUseCase>(
+        MockCreateWishlistUseCase(),
+      );
+      getIt.registerSingleton<UpdateWishlistUseCase>(
+        MockUpdateWishlistUseCase(),
+      );
+      getIt.registerSingleton<CreateGroupUseCase>(MockCreateGroupUseCase());
+      getIt.registerSingleton<UpdateGroupUseCase>(MockUpdateGroupUseCase());
+      getIt.registerSingleton<CreateItemUseCase>(MockCreateItemUseCase());
+      getIt.registerSingleton<UpdateItemUseCase>(MockUpdateItemUseCase());
+      getIt.registerSingleton<ResetClaimsUseCase>(MockResetClaimsUseCase());
+      authSession = MockAuthSession();
+      when(() => authSession.currentUserId).thenReturn('owner-uid');
+      getIt.registerSingleton<AuthSession>(authSession);
+      wishlistRepository = MockWishlistRepository();
+      groupRepository = MockGroupRepository();
+      itemRepository = MockItemRepository();
+    });
+
+    tearDown(getIt.reset);
+
+    GoRouter editRouter(String initialLocation) {
+      final router = GoRouter(
+        initialLocation: initialLocation,
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) => const Scaffold(body: Text('home')),
+          ),
+          GoRoute(
+            path: '/wishlist/:id',
+            builder: (context, state) =>
+                const Scaffold(body: Text('wishlist list')),
+            routes: [
+              itemFormPageCreateRoute(),
+              wishlistFormPageEditRoute(),
+              itemFormPageEditRoute(),
+            ],
+          ),
+          GoRoute(
+            path: '/group/:id',
+            builder: (context, state) =>
+                const Scaffold(body: Text('group details')),
+            routes: [groupFormPageEditRoute()],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      return router;
+    }
+
+    Future<void> pumpEditRouter(
+      WidgetTester tester,
+      GoRouter router, {
+      List<Override> overrides = const [],
+    }) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: disableAutomaticRetry,
+          overrides: overrides,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    String nameFieldText(WidgetTester tester) => tester
+        .widget<TextFormField>(find.byType(TextFormField).first)
+        .controller!
+        .text;
+
+    testWidgets(
+      'a deep link to the wishlist edit route loads the wishlist by id',
+      (tester) async {
+        when(() => wishlistRepository.streamOne(wishlistId))
+            .thenAnswer((_) => Stream.value(wishlist));
+        final router = editRouter('/wishlist/$wishlistId/edit');
+
+        await pumpEditRouter(
+          tester,
+          router,
+          overrides: [
+            wishlistRepositoryProvider.overrideWithValue(wishlistRepository),
+          ],
+        );
+
+        expect(find.byType(WishlistFormPage), findsOneWidget);
+        expect(find.text('wishlist list'), findsNothing);
+        expect(nameFieldText(tester), 'Birthday');
+      },
+    );
+
+    testWidgets('a deep link to the group edit route loads the group by id', (
+      tester,
+    ) async {
+      when(() => groupRepository.streamOne(groupId))
+          .thenAnswer((_) => Stream.value(group));
+      final router = editRouter('/group/$groupId/edit');
+
+      await pumpEditRouter(
+        tester,
+        router,
+        overrides: [groupRepositoryProvider.overrideWithValue(groupRepository)],
+      );
+
+      expect(find.byType(GroupFormPage), findsOneWidget);
+      expect(find.text('group details'), findsNothing);
+      expect(nameFieldText(tester), 'Family');
+    });
+
+    testWidgets(
+      'a deep link to the item edit route loads the item by its path ids',
+      (tester) async {
+        when(() => itemRepository.streamOne(itemId))
+            .thenAnswer((_) => Stream.value(item));
+        final router = editRouter('/wishlist/$wishlistId/item/$itemId/edit');
+
+        await pumpEditRouter(
+          tester,
+          router,
+          overrides: [
+            itemRepositoryProvider(wishlistId)
+                .overrideWithValue(itemRepository),
+          ],
+        );
+
+        expect(find.byType(ItemFormPage), findsOneWidget);
+        final page = tester.widget<ItemFormPage>(find.byType(ItemFormPage));
+        expect(page.wishlistId, wishlistId);
+        expect(page.item?.id, itemId);
+        expect(nameFieldText(tester), 'Desk lamp');
+      },
+    );
+
+    testWidgets('a missing wishlist edit target shows the fallback', (
+      tester,
+    ) async {
+      when(() => wishlistRepository.streamOne(wishlistId))
+          .thenAnswer((_) => Stream.error(StateError('missing')));
+      final router = editRouter('/wishlist/$wishlistId/edit');
+
+      await pumpEditRouter(
+        tester,
+        router,
+        overrides: [
+          wishlistRepositoryProvider.overrideWithValue(wishlistRepository),
+        ],
+      );
+
+      expect(find.byType(EntityNotFoundPage), findsOneWidget);
+      expect(find.text(WishlistEditPage.notFoundTitle), findsOneWidget);
+      expect(find.text(WishlistEditPage.notFoundMessage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a missing group edit target shows the fallback', (
+      tester,
+    ) async {
+      when(() => groupRepository.streamOne(groupId))
+          .thenAnswer((_) => Stream.error(StateError('missing')));
+      final router = editRouter('/group/$groupId/edit');
+
+      await pumpEditRouter(
+        tester,
+        router,
+        overrides: [groupRepositoryProvider.overrideWithValue(groupRepository)],
+      );
+
+      expect(find.byType(EntityNotFoundPage), findsOneWidget);
+      expect(find.text(GroupEditPage.notFoundTitle), findsOneWidget);
+      expect(find.text(GroupEditPage.notFoundMessage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a missing item edit target shows the fallback', (
+      tester,
+    ) async {
+      when(() => itemRepository.streamOne(itemId))
+          .thenAnswer((_) => Stream.error(StateError('missing')));
+      final router = editRouter('/wishlist/$wishlistId/item/$itemId/edit');
+
+      await pumpEditRouter(
+        tester,
+        router,
+        overrides: [
+          itemRepositoryProvider(wishlistId).overrideWithValue(itemRepository),
+        ],
+      );
+
+      expect(find.byType(EntityNotFoundPage), findsOneWidget);
+      expect(find.text(ItemEditPage.notFoundTitle), findsOneWidget);
+      expect(find.text(ItemEditPage.notFoundMessage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'navigating to the wishlist edit route by name puts its path in the URL',
+      (tester) async {
+        when(() => wishlistRepository.streamOne(wishlistId))
+            .thenAnswer((_) => Stream.value(wishlist));
+        final router = editRouter('/wishlist/$wishlistId');
+        await pumpEditRouter(
+          tester,
+          router,
+          overrides: [
+            wishlistRepositoryProvider.overrideWithValue(wishlistRepository),
+          ],
+        );
+
+        router.goNamed(
+          WishlistFormPage.editRouteName,
+          pathParameters: const <String, String>{'id': wishlistId},
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          router.routeInformationProvider.value.uri.path,
+          '/wishlist/$wishlistId/edit',
+        );
+        expect(find.byType(WishlistFormPage), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'navigating to the item edit route by name puts its path in the URL',
+      (tester) async {
+        when(() => itemRepository.streamOne(itemId))
+            .thenAnswer((_) => Stream.value(item));
+        final router = editRouter('/wishlist/$wishlistId');
+        await pumpEditRouter(
+          tester,
+          router,
+          overrides: [
+            itemRepositoryProvider(wishlistId)
+                .overrideWithValue(itemRepository),
+          ],
+        );
+
+        router.goNamed(
+          ItemFormPage.editRouteName,
+          pathParameters: const <String, String>{
+            'id': wishlistId,
+            'itemId': itemId,
+          },
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          router.routeInformationProvider.value.uri.path,
+          '/wishlist/$wishlistId/item/$itemId/edit',
+        );
+        expect(find.byType(ItemFormPage), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'navigating to the group edit route by name puts its path in the URL',
+      (tester) async {
+        when(() => groupRepository.streamOne(groupId))
+            .thenAnswer((_) => Stream.value(group));
+        final router = editRouter('/group/$groupId');
+        await pumpEditRouter(
+          tester,
+          router,
+          overrides: [
+            groupRepositoryProvider.overrideWithValue(groupRepository),
+          ],
+        );
+
+        router.goNamed(
+          GroupFormPage.editRouteName,
+          pathParameters: const <String, String>{'id': groupId},
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          router.routeInformationProvider.value.uri.path,
+          '/group/$groupId/edit',
+        );
+        expect(find.byType(GroupFormPage), findsOneWidget);
+      },
+    );
   });
 }

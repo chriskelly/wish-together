@@ -118,7 +118,8 @@ role and label. Do not click pixel coordinates.
    sink: `routeChanged`, `firestoreError` and `authState` records land there. An
    interaction that appears to do nothing leaves a trace.
 6. **Read the address.** `go`-reached pages (home, wishlist details, group
-   details) move it; imperatively pushed screens do not.
+   details, and the three edit pages) move it; imperatively pushed create forms
+   do not.
 
 Example loop: open `/wishlist/dev-l1?scenario=default`, press the **Add item**
 button, type a name, tap the app-bar check mark (tooltip **Save item**), then read the item
@@ -134,8 +135,9 @@ and the `routeChanged` / repository records in the console.
   which data it shows and cannot be mistaken for the production app.
 - With a Superset browser pane, the open, screenshot and console verbs are in the
   `superset-browser` skill; another harness's pane has equivalents.
-- Prefer a `go`-reached page (home, wishlist details, group details) for a
-  screenshot that its address reproduces. A pushed form (create/edit) is not
+- Prefer a `go`-reached page (home, wishlist details, group details, or an edit
+  page) for a screenshot that its address reproduces: edit pages are
+  URL-addressable, so open their path directly. A pushed create form is not
   URL-addressable: capture it from the current state and note the route from the
   console instead.
 
@@ -200,9 +202,9 @@ Read this before reporting "works". The full divergence list is in
   no-op or depend on the browser. Everything up to the plugin call is verifiable.
 - **Auth screens are unreachable.** The session is always signed in: no sign-in,
   no sign-out, no account deletion in fake mode. Auth work needs real sign-in.
-- **Pushed screens have no URL.** Create/edit forms keep the address of the page
-  underneath, and a reload returns there. Only `go`-reached pages are
-  address-reproducible.
+- **Pushed create screens have no URL.** Create forms keep the address of the
+  page underneath, and a reload returns there. Edit pages use `goNamed` and keep
+  their own path, so a reload returns to the editor.
 - **The scenario is an entry URL.** It is read once; in-app navigation drops the
   query. Open the scenario URL rather than navigating and reloading.
 - **A deep-linked start emits no `routeChanged`** until the next navigation, so

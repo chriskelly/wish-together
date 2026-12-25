@@ -1,0 +1,1 @@
+Wishlist, item and group edit pages now reopen after refreshing the page or following a direct link.

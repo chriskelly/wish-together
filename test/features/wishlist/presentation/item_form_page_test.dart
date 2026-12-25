@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:wishtogether/common/widgets/button_loading_indicator.dart';
+import 'package:wishtogether/core/providers.dart';
 import 'package:wishtogether/core/router.dart';
 import 'package:wishtogether/core/route_state.dart';
 import 'package:wishtogether/core/service_locator.dart';
@@ -14,6 +16,7 @@ import 'package:wishtogether/features/wishlist/application/claim_failure.dart';
 import 'package:wishtogether/features/wishlist/application/create_item_use_case.dart';
 import 'package:wishtogether/features/wishlist/application/reset_claims_use_case.dart';
 import 'package:wishtogether/features/wishlist/application/update_item_use_case.dart';
+import 'package:wishtogether/features/wishlist/data/item_repository.dart';
 import 'package:wishtogether/features/wishlist/domain/item.dart';
 import 'package:wishtogether/features/wishlist/presentation/item_form_page.dart';
 
@@ -24,6 +27,8 @@ class MockUpdateItemUseCase extends Mock implements UpdateItemUseCase {}
 class MockResetClaimsUseCase extends Mock implements ResetClaimsUseCase {}
 
 class MockAuthSession extends Mock implements AuthSession {}
+
+class MockItemRepository extends Mock implements ItemRepository {}
 
 /// A write failure shaped like a Firestore exception: the page reads `code`
 /// through the shared failure classifier.
@@ -48,6 +53,7 @@ void main() {
   late MockUpdateItemUseCase updateItemUseCase;
   late MockResetClaimsUseCase resetClaimsUseCase;
   late MockAuthSession authSession;
+  late MockItemRepository itemRepository;
   late String browserBackLocation;
 
   /// Answers the create, so a test only has to state how it resolves.
@@ -96,15 +102,19 @@ void main() {
     authSession = MockAuthSession();
     when(() => authSession.currentUserId).thenReturn('owner-uid');
     getIt.registerSingleton<AuthSession>(authSession);
+    itemRepository = MockItemRepository();
   });
 
   tearDown(getIt.reset);
 
   /// Mounts the form on a real GoRouter stack. Create goes through the real
-  /// create route under its parent, edit through the real route's onExit, so
-  /// both browser-back guards are the production ones.
+  /// create route under its parent, edit through the real no-extra edit route
+  /// and its `onExit`, so both browser-back guards are the production ones.
   Future<GoRouter> pumpForm(WidgetTester tester, {Item? item}) async {
-    final args = item == null ? null : EditItemRouteArgs(item);
+    if (item != null) {
+      when(() => itemRepository.streamOne(item.id!))
+          .thenAnswer((_) => Stream.value(item));
+    }
     final router = GoRouter(
       initialLocation: '/',
       redirect: (context, state) =>
@@ -125,38 +135,86 @@ void main() {
           builder: (context, state) => const Scaffold(
             body: Column(children: [Text('wishlist'), Text('details')]),
           ),
-          routes: [itemFormPageCreateRoute()],
-        ),
-        GoRoute(
-          path: '/form',
-          onExit: itemFormPageEditRoute().onExit,
-          builder: (context, state) => ItemFormPage(
-            wishlistId: wishlistId,
-            item: args?.item,
-            leaveGuard: args?.leaveGuard,
-          ),
+          routes: [itemFormPageCreateRoute(), itemFormPageEditRoute()],
         ),
       ],
     );
     addTearDown(router.dispose);
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    if (args == null) {
-      // Push the list under the form, as a group page does, so a stray second
-      // pop is observable as the list disappearing.
-      browserBackLocation = '/wishlist/$wishlistId';
-      router.go('/');
-      await tester.pumpAndSettle();
-      router.push('/wishlist/$wishlistId');
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: disableAutomaticRetry,
+        overrides: [
+          itemRepositoryProvider(wishlistId).overrideWithValue(itemRepository),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    // Push the list under the form, as the details page does, so a stray
+    // second pop is observable as the list disappearing.
+    browserBackLocation = '/wishlist/$wishlistId';
+    router.go('/');
+    await tester.pumpAndSettle();
+    router.push('/wishlist/$wishlistId');
+    await tester.pumpAndSettle();
+    if (item == null) {
       router.push(
         '/wishlist/$wishlistId/add-item',
         extra: CreateItemRouteArgs(),
       );
     } else {
-      browserBackLocation = '/';
-      router.push('/form', extra: args);
+      router.goNamed(
+        ItemFormPage.editRouteName,
+        pathParameters: {'id': wishlistId, 'itemId': item.id!},
+      );
     }
     await tester.pumpAndSettle();
+    return router;
+  }
+
+  /// Mounts the real item edit route without an extra, reached from its
+  /// details parent so browser back has somewhere to return to.
+  Future<GoRouter> pumpEditRoute(
+    WidgetTester tester,
+    Stream<Item> Function() openItemStream,
+  ) async {
+    const itemId = 'item-1';
+    when(() => itemRepository.streamOne(itemId))
+        .thenAnswer((_) => openItemStream());
+    final router = GoRouter(
+      initialLocation: '/wishlist/$wishlistId',
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, state) => const Scaffold(body: Text('home')),
+        ),
+        GoRoute(
+          path: '/wishlist/:id',
+          builder: (context, state) => const Scaffold(
+            body: Column(children: [Text('wishlist'), Text('details')]),
+          ),
+          routes: [itemFormPageCreateRoute(), itemFormPageEditRoute()],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: disableAutomaticRetry,
+        overrides: [
+          itemRepositoryProvider(wishlistId).overrideWithValue(itemRepository),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    browserBackLocation = '/wishlist/$wishlistId';
+    router.go('/wishlist/$wishlistId');
+    await tester.pumpAndSettle();
+    router.goNamed(
+      ItemFormPage.editRouteName,
+      pathParameters: const {'id': wishlistId, 'itemId': itemId},
+    );
+    await tester.pump();
+    await tester.pump();
     return router;
   }
 
@@ -1835,6 +1893,123 @@ void main() {
 
       expect(find.text(routeUnavailableMessage), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('edit route guard timing', () {
+    testWidgets('allows browser back while the item is still loading', (
+      tester,
+    ) async {
+      final controller = StreamController<Item>();
+      addTearDown(controller.close);
+      await pumpEditRoute(tester, () => controller.stream);
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      await sendBrowserBack(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text('wishlist'), findsOneWidget);
+      expect(find.text('details'), findsOneWidget);
+      expect(find.text('Save your changes?'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('keeps the item edit guard after a router refresh', (
+      tester,
+    ) async {
+      final item = Item(id: 'item-1', name: itemName);
+      final router = await pumpEditRoute(tester, () => Stream.value(item));
+      await tester.pumpAndSettle();
+      await editName(tester, '$itemName edited');
+
+      router.refresh();
+      await tester.pumpAndSettle();
+
+      await browserBack(tester);
+
+      expect(find.text('Save your changes?'), findsOneWidget);
+      expect(find.text('wishlist'), findsNothing);
+      expect(find.text('details'), findsNothing);
+    });
+  });
+
+  group('ItemEditPage', () {
+    const itemId = 'item-1';
+
+    Widget editPage() => ProviderScope(
+      retry: disableAutomaticRetry,
+      overrides: [
+        itemRepositoryProvider(wishlistId).overrideWithValue(itemRepository),
+      ],
+      child: MaterialApp(
+        home: ItemEditPage(
+          wishlistId: wishlistId,
+          itemId: itemId,
+          leaveGuard: ItemFormLeaveGuard(),
+        ),
+      ),
+    );
+
+    testWidgets('loads the item named by the path ids into the edit form', (
+      tester,
+    ) async {
+      final item = Item(id: itemId, name: itemName);
+      when(() => itemRepository.streamOne(itemId))
+          .thenAnswer((_) => Stream.value(item));
+
+      await tester.pumpWidget(editPage());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Edit Item'), findsOneWidget);
+      expect(nameField(tester).controller!.text, itemName);
+      verify(() => itemRepository.streamOne(itemId)).called(1);
+    });
+
+    testWidgets('shows the not-found fallback when the item is missing', (
+      tester,
+    ) async {
+      when(() => itemRepository.streamOne(itemId))
+          .thenAnswer((_) => Stream.error(StateError('missing')));
+
+      await tester.pumpWidget(editPage());
+      await tester.pumpAndSettle();
+
+      expect(find.text(ItemEditPage.notFoundTitle), findsOneWidget);
+      expect(find.text(ItemEditPage.notFoundMessage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('ItemFormLeaveGuard', () {
+    test('detaching the attached handler lets the route exit', () async {
+      final guard = ItemFormLeaveGuard();
+      Future<bool> handler() async => false;
+      guard.attach(handler);
+
+      guard.detach(handler);
+
+      expect(await guard.requestLeave(), isTrue);
+    });
+
+    test(
+      'detaching a different handler leaves the attached handler in place',
+      () async {
+        final guard = ItemFormLeaveGuard();
+        Future<bool> active() async => false;
+        Future<bool> other() async => true;
+        guard.attach(active);
+
+        guard.detach(other);
+
+        expect(await guard.requestLeave(), isFalse);
+      },
+    );
+
+    test('an unattached guard allows the route to exit', () async {
+      final guard = ItemFormLeaveGuard();
+
+      expect(await guard.requestLeave(), isTrue);
     });
   });
 }

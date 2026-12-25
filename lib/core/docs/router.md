@@ -58,19 +58,33 @@ do not add a route with a bare `builder` and no page. The page type is pinned by
   not supported (`docs/deep-links.md`).
 - `redirect_to` is forwarded verbatim as a location; it is never normalized from a fragment
   or an absolute URL.
-- The item, wishlist and group edit routes need the entity their list passes in
-  `EditItemRouteArgs`, a `Wishlist` or a `Group`; a deep link or reload has no such extra, so
-  the route redirects to its parent (`/wishlist/<id>` or `/group/<id>`) before its builder
-  runs. The item and create extras also carry the form's leave guard, which the route's
-  `onExit` consults for a browser back. The create route needs no item but takes
-  `CreateItemRouteArgs` for a per-push guard, so two create forms cannot detach each other's
-  guard; a browser back while the draft is unsaved asks the same question. A create deep link
-  or reload without its args redirects to the list, and without a wishlist id to home.
+- The wishlist, item and group edit routes stay nested under their detail routes and take
+  their ids from the path; names and paths are unchanged. Each wraps the existing form in the
+  shared `EntityEditLoader<T>` (`lib/core/entity_edit_page.dart`) watching `wishlistProvider`,
+  `groupProvider`, or `wishlistItemProvider` keyed by `(wishlistId, itemId)`. A reload or
+  direct edit URL opens the editor by id with no extra. Missing, deleted or unreadable initial
+  snapshots render `EntityNotFoundPage` (the loader stops watching after a terminal initial
+  error so the auto-disposed stream cancels; re-entering retries), while a later stream error
+  retains the loaded form. A missing or blank path id redirects safely and the builder falls
+  back to `EntityNotFoundPage`.
+- Edit actions use `goNamed`, so the edit path is the browser address and reload and browser
+  back go through it. The create-item route uses `pushNamed` and is not URL-addressable until
+  saved: it still requires `CreateItemRouteArgs` for a per-push leave guard, so two create
+  forms cannot detach each other's guard; a browser back while the draft is unsaved asks the
+  same question. A create deep link or reload without its args redirects to the list, and
+  without a wishlist id to home; a restore that still reaches the builder renders
+  `RouteUnavailablePage`.
+- The item edit route owns one `ItemFormLeaveGuard` per route instance and shares it between
+  its `onExit` and the loaded form, so the browser-back prompt works with no extra after a
+  reload or deep link. The form attaches its handler, detaches only its own handler, and moves
+  it if the guard widget changes; wishlist and group forms keep no unsaved-changes guard.
 - Navigation `extra` is advisory, never part of the URL. Browser-history restore and a router
   refresh re-parse the encoded match list, whose codec cannot serialise a leave guard or a
   domain object, so a restored page can be rebuilt with no extra even though the original push
-  carried one. Routes read extras only through `routeExtra` (`route_state.dart`); a restore
-  that still reaches one of those form builders renders `RouteUnavailablePage` instead of a
+  carried one. Edit routes no longer read extras (`EditItemRouteArgs` is removed); the create
+  and verification routes read extras only through `routeExtra` (`route_state.dart`), and a
+  restore that still reaches a route builder without its extra renders a safe fallback
+  (`RouteUnavailablePage` for create, the invalid-link copy for verification) instead of a
   throwing build.
 
 ## How it is tested
@@ -78,10 +92,18 @@ do not add a route with a bare `builder` and no page. The page type is pinned by
 - `test/core/router_test.dart` drives `handleRedirect` across the logged-out /
   logged-in-without-name / logged-in-with-name matrix, including join-link redirects, with
   a mocked `AuthSession` and `UserRepository`; it also pins the `getIt<UserRepository>()`
-  fallback and the create, item-edit, wishlist-edit and group-edit redirects and builders,
-  including their no-extra fallbacks; its route-diagnostics tests mount routers and pin
-  visible-destination patterns for go, redirects, error routes, pattern dedupe and
-  initial-location seeding.
+  fallback, the edit redirects and builders (allowed without an extra, missing/blank ids safe,
+  `EntityNotFoundPage` fallbacks, item `onExit` through the edit page guard), the create
+  redirect/builder fallbacks, deep links that load the wishlist, group and item editors by id,
+  missing-entity fallbacks, and named edit navigation URL reflection. Its route-diagnostics
+  tests mount routers and pin visible-destination patterns for go, redirects, error routes,
+  pattern dedupe and initial-location seeding.
+- `test/core/entity_edit_page_test.dart` pins `EntityEditLoader`'s spinner, value rendering,
+  initial-error fallback and stream cancellation, and retaining a built child's state when the
+  stream errors after a value.
+- `test/features/wishlist/presentation/wishlist_form_page_test.dart`,
+  `test/features/group/presentation/group_form_page_test.dart` and the `ItemEditPage` group in
+  `item_form_page_test.dart` cover each id loader rendering and saving through a router parent.
 - `test/features/auth/presentation/login_page_test.dart` pins that returning from `/verify` via
   AppBar or system back retags later auth events `/login`, and that a signed-out startup deep
   link records `/wishlist/:id` then `/login`.
@@ -92,9 +114,11 @@ do not add a route with a bare `builder` and no page. The page type is pinned by
   `test/core/router_extra_guard_test.dart` rejects a direct extra read outside
   `route_state.dart` and an immediately null-checked `routeExtra` result (a local can still
   launder the read; the scan is a backstop).
-- `test/features/wishlist/presentation/item_form_page_test.dart` replays the history restore
-  and a signed-in router refresh that rebuild the pushed create page without its guard
-  (WISH-TOGETHER-F) and expects the unavailable page, not a throwing build.
+- `test/features/wishlist/presentation/item_form_page_test.dart` drives create and edit through
+  the production routes with no edit extra, pins browser back while the edit is still loading,
+  the guard after a router refresh, and replays the history restore and a signed-in router
+  refresh that rebuild the pushed create page without its guard (WISH-TOGETHER-F), expecting
+  the unavailable page, not a throwing build.
 - `test/core/app_urls_test.dart` pins the Universal-Link mapping: https/host/path allowlist,
   query encoding, and the debug-vs-release host sets.
 - `test/core/deep_links_test.dart` pins the startup queue, warm-link forwarding (including the

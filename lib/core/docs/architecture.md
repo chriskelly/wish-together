@@ -22,7 +22,8 @@ Paths are relative to `lib/core/`, then to the repository root.
 | `resolveFirestoreDatabaseId` / `createFirestoreInstance` | `firestore_target.dart` | Build-time Firestore database selection (`WT_FIRESTORE_DATABASE`). |
 | `createRouter(AuthSession, {UserRepository?, String? initialLocation})` / `handleRedirect(...)` | `router.dart` | The `go_router` graph and the redirect contract. |
 | `RouteChangeRecorder` / `AuthListenable` | `router.dart` | The two instrumentation seams: one `routeChanged` per visible route pattern change, and the auth transition that owns `AppLog.setUserRef`. |
-| `routeExtra<T>` / `RouteUnavailablePage` / `routeUnavailableMessage` | `route_state.dart` | The one sanctioned read of a navigation extra, and the fallback for a restore that rebuilds a route without it. |
+| `routeExtra<T>` / `RouteUnavailablePage` / `routeUnavailableMessage` | `route_state.dart` | The one sanctioned read of a navigation extra, and the create-route restore fallback when it is gone. |
+| `EntityNotFoundPage` / `EntityEditLoader<T>` | `entity_edit_page.dart` | Shared id-loading state and missing-entity fallback for the edit routes. |
 | `AppLog` / `LogSink` / `SessionContext` / `AppEvent` / `LogRecord` | `logging/` | The typed reporting seam (the facade is pure Dart; only the Sentry files know the SDK) and its vocabulary. |
 | `appOrigin` / `locationFromUniversalLink(...)` | `app_urls.dart` | Canonical URL and the allowlisted Universal-Link → location mapping. |
 | `DeepLinkService` | `deep_links.dart` | iOS link delivery (`app_links`) with a startup queue and a warm-link callback. |
@@ -54,8 +55,10 @@ never created. `SentryFlutter.init` wraps that same startup only when `WT_SENTRY
 `KeyboardDismissal`, so a downward swipe hides the on-screen keyboard. Migrated pages read
 collaborators through the bridge providers in `providers.dart` and keep screen state in their
 feature's `presentation/providers/`; the auth, group-form, wishlist-form and item-form pages
-still resolve `getIt` directly. Repositories are never constructed inline. The bridge still
-resolves its value from `getIt`, which constructor injection replaces feature by feature.
+still resolve `getIt` directly. The edit routes' loaders are provider-backed while the form
+widgets they wrap keep resolving use cases through `getIt`. Repositories are never constructed
+inline. The bridge still resolves its value from `getIt`, which constructor injection replaces
+feature by feature.
 
 ## How it is tested
 

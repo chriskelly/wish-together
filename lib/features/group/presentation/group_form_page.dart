@@ -1,10 +1,33 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wishtogether/common/widgets/primary_app_bar.dart';
+import 'package:wishtogether/core/entity_edit_page.dart';
 import 'package:wishtogether/core/service_locator.dart';
 import 'package:wishtogether/features/group/application/create_group_use_case.dart';
 import 'package:wishtogether/features/group/application/update_group_use_case.dart';
 import 'package:wishtogether/features/group/domain/group.dart';
+import 'package:wishtogether/features/group/presentation/providers/group_details_providers.dart';
+
+class GroupEditPage extends ConsumerWidget {
+  static const String notFoundTitle = 'Group Not Found';
+  static const String notFoundMessage =
+      'This group is unavailable or no longer exists.';
+
+  final String groupId;
+
+  const GroupEditPage({super.key, required this.groupId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return EntityEditLoader<Group>(
+      watch: (ref) => ref.watch(groupProvider(groupId)),
+      notFoundTitle: notFoundTitle,
+      notFoundMessage: notFoundMessage,
+      builder: (group) => GroupFormPage(group: group),
+    );
+  }
+}
 
 class GroupFormPage extends StatefulWidget {
   static const String createRoute = '/create-group';

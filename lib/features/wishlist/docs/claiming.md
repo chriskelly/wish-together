@@ -104,9 +104,12 @@ The area is split into `domain/`, `data/`, `application/` and
   editing, and a save is never attempted silently. System back reaches `PopScope`; a web back
   can arrive as a `popRoute` first and then as a route replacement, and the replacement path
   reaches go_router's `onExit` without touching `PopScope`, so both routes carry a guard (the
-  edit route in `EditItemRouteArgs.leaveGuard`, the create route in its own `ItemFormLeaveGuard`)
-  that asks the same question. Whichever path arrives first asks, and the dialog guard keeps the
-  other from stacking. The iOS swipe-back gesture is disabled while the change is unsaved
+  edit route owns one `ItemFormLeaveGuard` per route instance and shares it with the loaded form
+  through its loader, and the create route keeps a per-push guard in `CreateItemRouteArgs`) that
+  asks the same question. Whichever path arrives first asks, and the dialog guard keeps the
+  other from stacking. The edit guard works without an extra after a reload or direct edit URL,
+  and the form attaches its handler, detaches only its own handler, and moves it if the guard
+  widget changes. Wishlist and group forms intentionally keep no unsaved-changes guard. The iOS swipe-back gesture is disabled while the change is unsaved
   instead of opening the prompt, so the app-bar arrow is the way out there; a create whose write
   is in flight may leave, so its swipe is not blocked. A browser reload or tab close is the one
   exit that still drops the form; it is not intercepted, because guarding it would need draft
@@ -123,7 +126,9 @@ The area is split into `domain/`, `data/`, `application/` and
   instead fails after they leave, that failure is silent: the page is gone and no retry is
   offered.
 - Owner-only UI: the add-item FAB, item edit/delete actions, wishlist edit, and the spoiler
-  toggle appear only when `wishlist.ownerId == currentUserId`.
+  toggle appear only when `wishlist.ownerId == currentUserId`. Opening an edit URL directly
+  renders the form for any signed-in reader who can read the entity; Firestore rules remain the
+  write boundary and the item form keeps its permission-denied copy.
 - `WishlistDetailsPage` starts spoiler-free (`SpoilerFree.build()` returns true). Spoiler-free
   shows the configured limit (`Unlimited claims`, `1 person can claim`, `N people can claim`)
   instead of claim status; the revealed view shows `Available`/`Claimed` for a single-claim item,
@@ -156,6 +161,11 @@ The area is split into `domain/`, `data/`, `application/` and
   items.
 
 ## Data flow
+
+`WishlistEditPage` and `ItemEditPage` load their document by path id through
+`EntityEditLoader` and `wishlistProvider` / `wishlistItemProvider`; `ItemEditPage` passes the
+route-owned `ItemFormLeaveGuard` to the loaded form. Edit actions use `goNamed` so the edit path
+is the browser address.
 
 `HomePage` streams the user's wishlists with `streamWhere('ownerId', isEqualTo: uid)`.
 `WishlistDetailsPage` watches `wishlistProvider(id)` and `wishlistItemsProvider(id)`, computes

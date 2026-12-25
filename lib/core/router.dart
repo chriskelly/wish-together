@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:wishtogether/core/entity_edit_page.dart';
 import 'package:wishtogether/core/logging/app_event.dart';
 import 'package:wishtogether/core/logging/app_log.dart';
 import 'package:wishtogether/core/logging/diagnostics.dart';
@@ -15,8 +16,6 @@ import 'package:wishtogether/features/auth/presentation/verification_page.dart';
 import 'package:wishtogether/features/group/presentation/group_details_page.dart';
 import 'package:wishtogether/features/group/presentation/group_form_page.dart';
 import 'package:wishtogether/features/group/presentation/join_group_page.dart';
-import 'package:wishtogether/features/group/domain/group.dart';
-import 'package:wishtogether/features/wishlist/domain/wishlist.dart';
 import 'package:wishtogether/features/auth/presentation/profile_page.dart';
 import 'package:wishtogether/features/wishlist/presentation/wishlist_form_page.dart';
 import 'package:wishtogether/features/wishlist/presentation/wishlist_details_page.dart';
@@ -296,15 +295,18 @@ GoRoute homePageRoute() => _materialRoute(
   routes: [wishlistDetailsPageRoute(), groupDetailsPageRoute()],
 );
 
-/// The `:id` of the page a nested route hangs under, or null when the state
-/// carries no usable segment.
+/// A path parameter when it is present and not blank, else null.
 ///
 /// A redirect or builder uses this to fall back instead of dereferencing a
-/// missing id.
-String? _parentId(GoRouterState state) {
-  final id = state.pathParameters['id'];
+/// missing id. Non-blank ids are returned unchanged.
+String? _pathId(GoRouterState state, String name) {
+  final id = state.pathParameters[name];
   return id == null || id.trim().isEmpty ? null : id;
 }
+
+/// The `:id` of the page a nested route hangs under, or null when the state
+/// carries no usable segment.
+String? _parentId(GoRouterState state) => _pathId(state, 'id');
 
 GoRoute wishlistDetailsPageRoute() => _materialRoute(
   name: WishlistDetailsPage.routeName,
@@ -323,8 +325,8 @@ GoRoute wishlistDetailsPageRoute() => _materialRoute(
 GoRoute itemFormPageCreateRoute() => _materialRoute(
   name: ItemFormPage.createRouteName,
   path: ItemFormPage.createRoute,
-  // Same per-push guard shape as the edit route, so a second create form
-  // cannot detach the first one's browser-back guard.
+  // A per-push guard, so a second create form cannot detach the first one's
+  // browser-back guard.
   onExit: (BuildContext context, GoRouterState state) {
     final args = routeExtra<CreateItemRouteArgs>(state);
     return args == null ? true : args.leaveGuard.requestLeave();
@@ -357,61 +359,65 @@ GoRoute itemFormPageCreateRoute() => _materialRoute(
 GoRoute wishlistFormPageEditRoute() => _materialRoute(
   name: WishlistFormPage.editRouteName,
   path: WishlistFormPage.editRoute,
-  // The form needs the wishlist it was opened with; a deep link or reload has
-  // no extra, so send it back to the list rather than casting null.
+  // The loader reads the wishlist by this path id; without a usable id there
+  // is no parent list to return to.
   redirect: (BuildContext context, GoRouterState state) {
-    final wishlistId = _parentId(state);
-    if (wishlistId == null) {
-      return HomePage.route;
-    }
-    return routeExtra<Wishlist>(state) == null ? '/wishlist/$wishlistId' : null;
+    return _parentId(state) == null ? HomePage.route : null;
   },
-  // A restore can bypass the redirect above; the form cannot be built without
-  // the wishlist it edits.
+  // A builder can run even when a redirect was bypassed; fall back instead of
+  // passing a missing id.
   builder: (BuildContext context, GoRouterState state) {
-    final wishlist = routeExtra<Wishlist>(state);
-    return wishlist == null
-        ? const RouteUnavailablePage()
-        : WishlistFormPage(wishlist: wishlist);
+    final wishlistId = _parentId(state);
+    return wishlistId == null
+        ? const EntityNotFoundPage(
+            title: WishlistEditPage.notFoundTitle,
+            message: WishlistEditPage.notFoundMessage,
+          )
+        : WishlistEditPage(wishlistId: wishlistId);
   },
 );
 
-GoRoute itemFormPageEditRoute() => _materialRoute(
-  name: ItemFormPage.editRouteName,
-  path: ItemFormPage.editRoute,
-  // A browser back replaces the route instead of popping it, so it never
-  // reaches the form's PopScope; onExit is the hook that can stop it and let
-  // the form ask about its unsaved change.
-  onExit: (BuildContext context, GoRouterState state) {
-    final args = routeExtra<EditItemRouteArgs>(state);
-    return args == null ? true : args.leaveGuard.requestLeave();
-  },
-  // The page needs the item it was opened with; a deep link or a reload has no
-  // extra, so send it back to the list rather than casting null.
-  redirect: (BuildContext context, GoRouterState state) {
-    final wishlistId = _parentId(state);
-    if (wishlistId == null) {
-      return HomePage.route;
-    }
-    return routeExtra<EditItemRouteArgs>(state) == null
-        ? '/wishlist/$wishlistId'
-        : null;
-  },
-  // A restore can bypass the redirect above; never build the form without its
-  // item and guard.
-  builder: (BuildContext context, GoRouterState state) {
-    final args = routeExtra<EditItemRouteArgs>(state);
-    final wishlistId = _parentId(state);
-    if (args == null || wishlistId == null) {
-      return const RouteUnavailablePage();
-    }
-    return ItemFormPage(
-      wishlistId: wishlistId,
-      item: args.item,
-      leaveGuard: args.leaveGuard,
-    );
-  },
-);
+GoRoute itemFormPageEditRoute() {
+  // One guard per route instance: the edit route shares it between onExit and
+  // the loaded form, so a browser back after reload or deep link still asks.
+  final leaveGuard = ItemFormLeaveGuard();
+  return _materialRoute(
+    name: ItemFormPage.editRouteName,
+    path: ItemFormPage.editRoute,
+    // A browser back replaces the route instead of popping it, so it never
+    // reaches the form's PopScope; onExit is the hook that can stop it and let
+    // the form ask about its unsaved change.
+    onExit: (BuildContext context, GoRouterState state) =>
+        leaveGuard.requestLeave(),
+    // The loader reads the item by these path ids; without a wishlist id there
+    // is no list to fall back to, and without an item id the list itself is
+    // the fallback.
+    redirect: (BuildContext context, GoRouterState state) {
+      final wishlistId = _parentId(state);
+      if (wishlistId == null) {
+        return HomePage.route;
+      }
+      return _pathId(state, 'itemId') == null ? '/wishlist/$wishlistId' : null;
+    },
+    // A builder can run even when a redirect was bypassed; never build a form
+    // without both ids.
+    builder: (BuildContext context, GoRouterState state) {
+      final wishlistId = _parentId(state);
+      final itemId = _pathId(state, 'itemId');
+      if (wishlistId == null || itemId == null) {
+        return const EntityNotFoundPage(
+          title: ItemEditPage.notFoundTitle,
+          message: ItemEditPage.notFoundMessage,
+        );
+      }
+      return ItemEditPage(
+        wishlistId: wishlistId,
+        itemId: itemId,
+        leaveGuard: leaveGuard,
+      );
+    },
+  );
+}
 
 GoRoute groupDetailsPageRoute() => _materialRoute(
   name: GroupDetailsPage.routeName,
@@ -426,22 +432,21 @@ GoRoute groupDetailsPageRoute() => _materialRoute(
 GoRoute groupFormPageEditRoute() => _materialRoute(
   name: GroupFormPage.editRouteName,
   path: GroupFormPage.editRoute,
-  // The form needs the group it was opened with; a deep link or reload has no
-  // extra, so send it back to the group rather than casting null.
+  // The loader reads the group by this path id; without a usable id there is
+  // no parent group to return to.
   redirect: (BuildContext context, GoRouterState state) {
-    final groupId = _parentId(state);
-    if (groupId == null) {
-      return HomePage.route;
-    }
-    return routeExtra<Group>(state) == null ? '/group/$groupId' : null;
+    return _parentId(state) == null ? HomePage.route : null;
   },
-  // A restore can bypass the redirect above; the form cannot be built without
-  // the group it edits.
+  // A builder can run even when a redirect was bypassed; fall back instead of
+  // passing a missing id.
   builder: (BuildContext context, GoRouterState state) {
-    final group = routeExtra<Group>(state);
-    return group == null
-        ? const RouteUnavailablePage()
-        : GroupFormPage(group: group);
+    final groupId = _parentId(state);
+    return groupId == null
+        ? const EntityNotFoundPage(
+            title: GroupEditPage.notFoundTitle,
+            message: GroupEditPage.notFoundMessage,
+          )
+        : GroupEditPage(groupId: groupId);
   },
 );
 

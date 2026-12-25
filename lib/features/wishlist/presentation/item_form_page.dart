@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wishtogether/common/widgets/button_loading_indicator.dart';
 import 'package:wishtogether/common/widgets/confirmation_dialog.dart';
 import 'package:wishtogether/common/widgets/primary_app_bar.dart';
+import 'package:wishtogether/core/entity_edit_page.dart';
 import 'package:wishtogether/core/service_locator.dart';
 import 'package:wishtogether/features/auth/domain/auth_session.dart';
 import 'package:wishtogether/features/wishlist/application/claim_failure.dart';
@@ -14,6 +16,40 @@ import 'package:wishtogether/features/wishlist/application/reset_claims_use_case
 import 'package:wishtogether/features/wishlist/application/update_item_use_case.dart';
 import 'package:wishtogether/features/wishlist/domain/item.dart';
 import 'package:wishtogether/features/wishlist/presentation/claim_failure_message.dart';
+import 'package:wishtogether/features/wishlist/presentation/providers/wishlist_details_providers.dart';
+
+class ItemEditPage extends ConsumerWidget {
+  static const String notFoundTitle = 'Item Not Found';
+  static const String notFoundMessage =
+      'This item is unavailable or no longer exists.';
+
+  final String wishlistId;
+  final String itemId;
+  final ItemFormLeaveGuard leaveGuard;
+
+  const ItemEditPage({
+    super.key,
+    required this.wishlistId,
+    required this.itemId,
+    required this.leaveGuard,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return EntityEditLoader<Item>(
+      watch: (ref) => ref.watch(
+        wishlistItemProvider((wishlistId: wishlistId, itemId: itemId)),
+      ),
+      notFoundTitle: notFoundTitle,
+      notFoundMessage: notFoundMessage,
+      builder: (item) => ItemFormPage(
+        wishlistId: wishlistId,
+        item: item,
+        leaveGuard: leaveGuard,
+      ),
+    );
+  }
+}
 
 class ItemFormPage extends StatefulWidget {
   static const String createRouteName = 'createItem';
@@ -25,8 +61,8 @@ class ItemFormPage extends StatefulWidget {
   final Item? item;
 
   /// The route's guard for a browser back, which does not go through
-  /// [PopScope]. The edit route keeps it in [EditItemRouteArgs]; the create
-  /// route builds one and passes it here.
+  /// [PopScope]. The edit route owns one shared with its loader and form; the
+  /// create route builds a per-push one and passes it here.
   final ItemFormLeaveGuard? leaveGuard;
 
   const ItemFormPage({
@@ -52,6 +88,7 @@ class _ItemFormPageState extends State<ItemFormPage> {
   bool _isLoading = false;
   bool _isResetting = false;
   bool _leaving = false;
+  late final Future<bool> Function() _leaveRequest;
   late int _claimLimit;
 
   /// The claim count this page last saw, refreshed to zero when a reset
@@ -155,13 +192,23 @@ class _ItemFormPageState extends State<ItemFormPage> {
         ? Item.unlimitedClaimLimit
         : math.max(storedLimit, _minimumClaimLimit);
     _savedDraft = _draft;
-    widget.leaveGuard?.attach(_requestBrowserLeave);
+    _leaveRequest = _requestBrowserLeave;
+    widget.leaveGuard?.attach(_leaveRequest);
+  }
+
+  @override
+  void didUpdateWidget(covariant ItemFormPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.leaveGuard != widget.leaveGuard) {
+      oldWidget.leaveGuard?.detach(_leaveRequest);
+      widget.leaveGuard?.attach(_leaveRequest);
+    }
   }
 
   @override
   void dispose() {
     _saveTimer?.cancel();
-    widget.leaveGuard?.detach();
+    widget.leaveGuard?.detach(_leaveRequest);
     _nameController.dispose();
     _descriptionController.dispose();
     _linkController.dispose();
@@ -580,7 +627,7 @@ class _ItemFormPageState extends State<ItemFormPage> {
       case _LeaveChoice.discard:
         // The pop itself is checked by the route's onExit as well; detach so
         // the discarded form cannot ask a second time on the way out.
-        widget.leaveGuard?.detach();
+        widget.leaveGuard?.detach(_leaveRequest);
         context.pop();
       case _LeaveChoice.save:
         await _saveItem();
@@ -773,17 +820,9 @@ class CreateItemRouteArgs {
   final ItemFormLeaveGuard leaveGuard = ItemFormLeaveGuard();
 }
 
-/// Arguments for the edit route: the item to edit plus the guard that lets the
-/// browser's back button reach the form's unsaved-changes prompt.
-class EditItemRouteArgs {
-  EditItemRouteArgs(this.item);
-
-  final Item item;
-  final ItemFormLeaveGuard leaveGuard = ItemFormLeaveGuard();
-}
-
 /// Bridges go_router's `onExit` to the form. The page attaches while it is
-/// mounted; an unattached guard allows the route to exit.
+/// mounted; an unattached guard allows the route to exit. [detach] names the
+/// handler so a replaced form cannot clear a newer form's handler.
 class ItemFormLeaveGuard {
   Future<bool> Function()? _requestLeave;
 
@@ -791,8 +830,10 @@ class ItemFormLeaveGuard {
     _requestLeave = requestLeave;
   }
 
-  void detach() {
-    _requestLeave = null;
+  void detach(Future<bool> Function() requestLeave) {
+    if (identical(_requestLeave, requestLeave)) {
+      _requestLeave = null;
+    }
   }
 
   Future<bool> requestLeave() async => await _requestLeave?.call() ?? true;

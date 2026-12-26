@@ -192,8 +192,8 @@ service cloud.firestore {
         allow read: if canReadParent();
 
         // An item may not be created already claimed, and every new write
-        // carries a non-negative integer limit. An old client that omits it is
-        // refused; the release window updates clients before this deploys.
+        // carries a non-negative integer limit. A write that omits it is
+        // refused.
         allow create: if isParentOwner()
                       && limitIsValid()
                       && requestClaims() is map
@@ -202,10 +202,10 @@ service cloud.firestore {
         allow delete: if isParentOwner();
 
         // The owner's update is field-scoped so a whole-document write cannot
-        // drop a reader's claim, and it is refused until the document has a
-        // limit (a legacy document is migrated before these rules deploy). A
-        // separate removal path may delete any subset of claims, but never add
-        // or rewrite one.
+        // drop a reader's claim, and an owner update is denied on a document
+        // without `claimLimit` (written before the migration) until the
+        // migration adds it. A separate removal path may delete any subset of
+        // claims, but never add or rewrite one.
         allow update: if (isParentOwner()
                           && resource.data.keys().hasAny(['claimLimit'])
                           && (ownerEditsContent() || ownerRemovesClaims()))

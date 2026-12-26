@@ -39,8 +39,9 @@ class HomeSignOut extends Notifier<bool> {
 
     // The ordering is the whole invariant: closing the gate before
     // `await session.signOut()` cancels the three subscriptions synchronously,
-    // so the credential is cleared with no home read attached. Reversing that
-    // order reintroduces #81.
+    // so the credential is cleared with no home read attached. If the gate
+    // were not closed first, the home reads would fire after the credential
+    // was gone and be denied.
     ref.read(homeReadsEnabledProvider.notifier).close();
 
     // A plain read opens and closes a temporary listener; without this link the

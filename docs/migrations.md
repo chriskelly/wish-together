@@ -2,16 +2,15 @@
 
 One-off admin scripts in `scripts/` change stored data outside the app. They run
 with a service account and bypass security rules; their tests use a fake
-Firestore, so the operational checks live in `docs/migration-runbook.md`.
+Firestore.
 
 Use a one-off, standalone script when the change is a single rewrite, it is
 idempotent, and an export taken just before is a sufficient rollback. Keep a
 shared runner, registry or custom backup format out of it: they add maintenance
-without a second migration, and `gcloud firestore export` and `import` cover the
-data side of backup and rollback; `docs/migration-runbook.md` covers the freeze
-and the rules and Hosting restore. Revisit a shared kit only when several
-migrations need the same pagination or backup machinery; extract from those real
-migrations, not a prediction.
+without a second migration, and `gcloud firestore export` and `import` cover
+backup and rollback. Revisit a shared kit only when several migrations need the
+same pagination or backup machinery; extract from those real migrations, not a
+prediction.
 
 This doc covers why a migration exists, the claims document shape, the script's
 flags and exit codes, and the one sanctioned global item read.
@@ -49,11 +48,10 @@ After:
   stops the run and reports how many items were written before it.
 
 The new UI does not display claim dates, so a repaired timestamp is not
-user-visible. Until the new web build is deployed and any open tab reloads, the
-old web build reads the deleted `claimedBy` as unclaimed: it shows migrated
-claimed items as available, and a claim from it fails. Old iOS builds read the
-same deleted fields and behave the same way until users update; the runbook's
-minimum-build gate nudges them.
+user-visible. Old web and iOS builds read the deleted `claimedBy`/`claimedAt`
+fields as unclaimed: they show migrated claimed items as available, and a claim
+from them fails. The minimum-build gate nudges old iOS builds to update; the
+rules enforce the claims shape.
 
 Run the script from `scripts/`:
 

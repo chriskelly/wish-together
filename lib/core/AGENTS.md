@@ -21,7 +21,7 @@ feature; features import from `core/`.
 
 ## Reference
 
-- What core is, key types, startup flow → `docs/architecture.md`
+- What core is, entry points, startup flow → `docs/architecture.md`
 - Screen state, the getIt bridge, retry and test patterns → `docs/state.md`
 - `FirebaseRepository<T>`, database selection, data invariants → `docs/data-access.md`
 - Colours, type, primitives → `docs/design-system.md`

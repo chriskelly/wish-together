@@ -15,6 +15,6 @@ Dart; only the Sentry files know the SDK.
 
 ## Reference
 
-- Responsibility, key types, event split, startup flow → `docs/pipeline.md`
+- Responsibility, entry points, event split, startup flow → `docs/pipeline.md`
 - The allowlist, the redactions, and `beforeSend`/`beforeBreadcrumb` → `docs/redaction.md`
 - DSN gate, environments, build identity, handlers → `docs/startup.md`

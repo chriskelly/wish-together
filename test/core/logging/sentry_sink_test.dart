@@ -5,17 +5,16 @@ import 'package:wishtogether/core/logging/log_record.dart';
 
 import 'recording_sink.dart';
 import 'recording_transport.dart';
+import 'sentry_fixtures.dart';
 
 import 'package:wishtogether/core/logging/sentry_sink.dart';
 import 'package:wishtogether/core/logging/session_context.dart';
 
-const String homeRoute = '/';
 const String wishlistRoute = '/wishlist/:id';
-const String userRef = '0123456789ab';
 const String itemsCollection = 'items';
 const String deniedCode = 'permission-denied';
 
-SessionContext session({String route = homeRoute, String? ref = userRef}) =>
+SessionContext session({String route = rootRoute, String? ref = userRef}) =>
     testSession.withRoute(route).withUserRef(ref);
 
 class ThrowingTransport implements SentryTransport {
@@ -62,7 +61,7 @@ void main() {
             runtimeTypeName: 'StateError',
             code: 'denied',
             stackTrace: stackTrace,
-            route: homeRoute,
+            route: rootRoute,
           ),
           session: session(),
         ),
@@ -108,13 +107,13 @@ void main() {
 
       sink.add(
         LogRecord(
-          event: const RouteChangedEvent(route: homeRoute),
+          event: const RouteChangedEvent(route: rootRoute),
           session: session(),
         ),
       );
       sink.add(
         LogRecord(
-          event: const RouteChangedEvent(route: homeRoute),
+          event: const RouteChangedEvent(route: rootRoute),
           session: session(),
         ),
       );
@@ -135,7 +134,7 @@ void main() {
 
       sink.add(
         LogRecord(
-          event: const RouteChangedEvent(route: homeRoute),
+          event: const RouteChangedEvent(route: rootRoute),
           session: session(),
         ),
       );
@@ -155,7 +154,7 @@ void main() {
       expect(
         () => sink.add(
           LogRecord(
-            event: const RouteChangedEvent(route: homeRoute),
+            event: const RouteChangedEvent(route: rootRoute),
             session: session(),
           ),
         ),
@@ -170,6 +169,117 @@ void main() {
       await sink.flush();
 
       expect(transport.flushes, 1);
+    });
+  });
+
+  group('LiveSentryTransport', () {
+    LiveSentryTransport transportFor(Scope scope) =>
+        LiveSentryTransport(configureScope: (callback) => callback(scope));
+
+    test('applies a safe session to the scope', () {
+      final scope = Scope(SentryFlutterOptions());
+      final transport = transportFor(scope);
+
+      transport.applyScope(session());
+
+      expect(scope.tags, <String, String>{
+        'support_code': testSession.supportCode,
+        'session_id': testSession.sessionId,
+        'build': testSession.build,
+        'platform': testSession.platform,
+        'route': rootRoute,
+        'user_ref': userRef,
+      });
+      expect(scope.user?.id, userRef);
+    });
+
+    test('applies a hand-built unsafe session safely', () {
+      final scope = Scope(SentryFlutterOptions());
+      final transport = transportFor(scope);
+
+      transport.applyScope(unsafeSession);
+
+      expect(scope.tags, <String, String>{
+        'support_code': testSession.supportCode,
+        'session_id': testSession.sessionId,
+        'build': testSession.build,
+        'platform': testSession.platform,
+        'route': wishlistRoute,
+      });
+      expect(scope.user, isNull);
+    });
+
+    test('clears the previous user for a raw-uid-shaped user_ref', () {
+      final scope = Scope(SentryFlutterOptions());
+      final transport = transportFor(scope);
+
+      transport.applyScope(session());
+      transport.applyScope(unsafeSession);
+
+      expect(scope.tags.containsKey('user_ref'), isFalse);
+      expect(scope.user, isNull);
+    });
+
+    test('clears the previous user for a malformed user_ref', () {
+      final scope = Scope(SentryFlutterOptions());
+      final transport = transportFor(scope);
+
+      transport.applyScope(session());
+      transport.applyScope(malformedSession);
+
+      expect(scope.tags['route'], wishlistRoute);
+      expect(scope.tags.containsKey('user_ref'), isFalse);
+      expect(scope.user, isNull);
+    });
+
+    test('redacts an id-bearing route when the user_ref is valid', () {
+      final scope = Scope(SentryFlutterOptions());
+      final transport = transportFor(scope);
+
+      transport.applyScope(idRouteSafeUserSession);
+
+      expect(scope.tags, <String, String>{
+        'support_code': testSession.supportCode,
+        'session_id': testSession.sessionId,
+        'build': testSession.build,
+        'platform': testSession.platform,
+        'route': wishlistRoute,
+        'user_ref': userRef,
+      });
+      expect(scope.user?.id, userRef);
+    });
+
+    test('drops a raw-uid user_ref when the route is already safe', () {
+      final scope = Scope(SentryFlutterOptions());
+      final transport = transportFor(scope);
+
+      transport.applyScope(safeRouteRawUserSession);
+
+      expect(scope.tags, <String, String>{
+        'support_code': testSession.supportCode,
+        'session_id': testSession.sessionId,
+        'build': testSession.build,
+        'platform': testSession.platform,
+        'route': rootRoute,
+      });
+      expect(scope.user, isNull);
+    });
+
+    test('clears the previous user when signed out', () {
+      final scope = Scope(SentryFlutterOptions());
+      final transport = transportFor(scope);
+
+      transport.applyScope(session());
+      transport.applyScope(session(ref: null));
+
+      expect(scope.tags, <String, String>{
+        'support_code': testSession.supportCode,
+        'session_id': testSession.sessionId,
+        'build': testSession.build,
+        'platform': testSession.platform,
+        'route': rootRoute,
+      });
+      expect(scope.user, isNull);
     });
   });
 }

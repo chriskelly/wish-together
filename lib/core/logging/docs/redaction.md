@@ -7,9 +7,15 @@ an event field.
 ## The allowlist
 
 - **A raw uid never reaches the wire.** `AppLog.setUserRef(rawUid)` hashes immediately and
-  stores only the 12-hex `user_ref`; `null` or a blank uid clears it. `SessionContext.withUserRef`
-  and `LogRecord.toMap` also drop any `user_ref` that is not 12 lowercase hex characters, so a
-  hand-built context cannot leak a uid either.
+  stores only the 12-hex `user_ref`; `null` or a blank uid clears it. `SessionContext.withUserRef`,
+  `LogRecord.toMap` and `scopeTagsFor` also drop any `user_ref` that is not 12 lowercase hex
+  characters, so a hand-built context cannot leak a uid through `user_ref` into a record,
+  breadcrumb, event tag or the Sentry scope.
+- **The Sentry scope is gated like a record for `route` and `user_ref`.** `scopeTagsFor` redacts
+  `route` through `redactRoute` and includes `user_ref` only when `isUserRef` accepts it.
+  `LiveSentryTransport.applyScope` therefore never sets an id-bearing route or an invalid
+  `SentryUser`; when `user_ref` is absent (signed out or invalid) it removes the stale tag and
+  clears the user.
 - **No message text, ever.** `AppLog.error` records `runtimeTypeName`, a code and the stack.
   It never reads the exception's message and never calls `toString()` on it.
 - **Serialised keys come only from `logRecordKeys`.** Routes pass `redactRoute` (a segment is
@@ -67,8 +73,9 @@ an event field.
 
 - `test/core/logging/redaction_test.dart` — route patterns and masks, collection mask, code shape rejection, and
   the shared `readErrorCode` reader.
-- `test/core/logging/sentry_policy_test.dart` — level mapping (including a `failedOpen` gate), capture split,
-  the exact scope-tag names, allowlisted breadcrumb/event data, exception-value and
+- `test/core/logging/sentry_policy_test.dart` — level mapping (including a `failedOpen` gate),
+  capture split, the exact scope-tag names and the gating of a hand-built unsafe session (id
+  route and raw/malformed `user_ref`), allowlisted breadcrumb/event data, exception-value and
   message scrubbing, and every drop rule.
 - `test/core/logging/sentry_scrub_end_to_end_test.dart` — a real `SentryClient`/`beforeSend` round trip: the
   serialised envelope carries no phone number, document id, uid, device name or typed name.

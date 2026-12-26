@@ -49,5 +49,6 @@ in `docs/diagnostics.md`.
   mismatched marker; `scripts/test/fastfile-sentry-environment.test.mjs` — each lane passes the
   value it should.
 - `test/core/logging/sentry_sink_test.dart` — breadcrumb vs event, stack passthrough, one scope write per session
-  change, sign-out clears the user, transport failures swallowed.
+  change, scope application for safe/unsafe/signed-out sessions (redacted route, no invalid user,
+  stale tag/user cleared), transport failures swallowed.
 - `test/core/logging/diagnostics_test.dart` — Sentry sink present only with a transport, provider mapping.

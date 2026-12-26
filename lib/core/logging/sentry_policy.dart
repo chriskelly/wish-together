@@ -52,19 +52,25 @@ SentryLevel sentryLevelFor(LogRecord record) => switch (record.event) {
   _ => SentryLevel.info,
 };
 
-/// The six Sentry scope tags.
+/// The Sentry scope tags.
 ///
-/// `user_ref` is absent when signed out, which is what makes
-/// `LiveSentryTransport` remove the tag instead of leaving the previous
-/// account's reference attached to signed-out events.
-Map<String, String> scopeTagsFor(SessionContext session) => <String, String>{
-  'support_code': session.supportCode,
-  'session_id': session.sessionId,
-  'build': session.build,
-  'platform': session.platform,
-  'route': session.route,
-  if (session.userRef != null) 'user_ref': session.userRef!,
-};
+/// The route passes through [redactRoute], and `user_ref` is included only
+/// when [isUserRef] accepts it (12 lowercase hex characters). Those two gates
+/// stop a hand-built [SessionContext] from putting an id-bearing route or a
+/// raw uid in `user_ref` on the scope. Absence when signed out or invalid is
+/// what makes `LiveSentryTransport` remove the tag and clear the user instead
+/// of leaving the previous account's reference attached to events.
+Map<String, String> scopeTagsFor(SessionContext session) {
+  final userRef = session.userRef;
+  return <String, String>{
+    'support_code': session.supportCode,
+    'session_id': session.sessionId,
+    'build': session.build,
+    'platform': session.platform,
+    'route': redactRoute(session.route),
+    if (userRef != null && isUserRef(userRef)) 'user_ref': userRef,
+  };
+}
 
 /// Whether a record is also a Sentry event, not only a breadcrumb.
 ///

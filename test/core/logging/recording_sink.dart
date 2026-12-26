@@ -14,7 +14,7 @@ class CodedError {
 List<ClaimPhase> phasesOf(RecordingSink sink) =>
     sink.eventsOf<ClaimActionEvent>().map((event) => event.phase).toList();
 
-/// A fixed launch context for diagnostics tests.
+/// A fixed launch context shared by the logging tests.
 const SessionContext testSession = SessionContext(
   sessionId: '0123456789ABCDEFGHJKMNPQRST',
   supportCode: '012345',

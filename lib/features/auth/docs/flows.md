@@ -120,9 +120,10 @@ push is imperative, so the web address bar keeps showing `/login` while the code
 up, and a reload returns to login — the page was never reloadable anyway, since it needs
 the verification id passed as route `extra`. Leaving the page discards a pending web
 sign-in, and a successful confirmation drops it too, so neither can be reused; a
-rejected code keeps it so the user can retry. The page also shows the session's support
-code: a wrong or expired code is an auth failure the user may have to report, and it is
-the one screen where that failure is most likely.
+rejected code keeps it so the user can retry. If the pending web sign-in is gone, confirming
+shows the expired sign-in message instead of failing silently. The page also shows the
+session's support code: a wrong or expired code is an auth failure the user may have to
+report, and it is the one screen where that failure is most likely.
 
 On iOS, the Apple button (from `sign_in_with_apple`) calls `AuthService.signInWithApple`, which
 exchanges the Apple identity token for a Firebase session. Email lands on the Firebase user
@@ -152,46 +153,7 @@ session, `AuthListenable` drops the signed-in state at the same moment; the
 
 ## How it is tested
 
-- `test/features/auth/data/auth_service_test.dart` — the phone-auth platform split with
-  mocked `FirebaseAuth` / `ConfirmationResult` (web uses `signInWithPhoneNumber` + `confirm`;
-  native uses `signInWithCredential`), plus `signInWithApple` with an injected
-  `AppleCredentialFetcher` (credential exchange, the SHA-256 nonce relationship, the missing
-  identity token, and error propagation). Google coverage: one initialization per plugin
-  instance and the per-platform client ids; native idToken-only sign-in and reauthentication;
-  web event exchange, the single subscription and the ignored sign-out event;
-  cancellation breadcrumbs; kebab-case
-  warnings; missing idTokens (the distinct `google-missing-id-token` code); a pending or
-  failed initialization that must not block sign-out
-  or deletion; deletion's link-aware bounded revocation; and the cleanup/sign-out failure
-  logging. It also covers `deleteAccount` (delete then revoke, the signed-out no-op, and a
-  failed revocation still counting as success), every re-authentication path,
-  `startPhoneVerification`, `signInProvider`, and `providerIds`.
-- `test/features/auth/data/google_auth_error_test.dart` — the cancellation truth table
-  (native `canceled`; web `access_denied` and `popup_closed_by_user`), the negative cases, and
-  the kebab-case codes the wire keeps.
-- `test/features/auth/data/phone_auth_error_test.dart` — the phone error-code → message mapper.
-- `test/features/auth/data/phone_input_test.dart` — the phone input rules: accepted
-  separators, rejection of a country code, an eleventh digit and non-digits, and the
-  six-digit SMS-code shape.
-- `test/features/auth/data/apple_auth_error_test.dart` — the Apple error mapper, including the
-  silent-on-cancel case and every handled Firebase code.
-- `test/features/auth/data/reauth_provider_test.dart` — the provider-preference truth
-  table, including the token-over-linked-providers preference and Apple being skipped
-  on web.
-- `test/features/auth/data/delete_account_error_test.dart` — the deletion error mapper,
-  including the silent-on-cancel cases.
-- `test/features/auth/application/delete_account_use_case_test.dart` — the deletion
-  cascade: owned wishlists deleted with their items, an owned group handed over or
-  deleted, non-owned memberships removed, the profile document deleted, the auth
-  account deleted **last**, the unauthenticated throw, and "a failed cascade never
-  deletes the auth account".
-- `test/features/auth/presentation/verification_page_test.dart` — the code page's support code
-  (visible on arrival and after a failed confirmation), Verify staying disabled until six
-  digits, a second tap ignored while a confirmation is in flight and the retry path reopening
-  when it fails, the "sign-in expired" message when the page outlives the web sign-in, and the
-  pending sign-in being discarded when the page closes.
-- `test/features/auth/presentation/login_page_test.dart` — the phone flow leaving the code page
-  on top of login through the real router, with a back action that returns to login and keeps
-  the typed number; rejecting a malformed number before the service; sending formatted input as
-  E.164; a second Send tap before the platform reports being ignored, Send re-enabling after a
-  failure, and the timeout message.
+Tests mirror the four layers under `test/features/auth/<layer>/`; the auth redirect matrix
+lives in `test/core/router_test.dart`. List the current files with
+`find test/features/auth -name '*_test.dart' | sort`; each file is named for the unit under
+test, and each test for the behaviour it pins.

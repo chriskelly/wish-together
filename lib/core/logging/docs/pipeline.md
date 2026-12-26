@@ -18,22 +18,27 @@ SDK.
 - Own the Sentry configuration and the null-safe accessor the rest of the app reports
   through.
 
-## Key types
+## Entry points
 
-| Type | File | What it is |
-| ---- | ---- | ---------- |
-| `AppLog` | `app_log.dart` | The seam: `event`, `error`, `routeChanged`, `setUserRef`, `flush`, `breadcrumbs`. |
-| `LogSink` / `ConsoleSink` | `log_sink.dart` | Sink interface and the debug-only `debugPrint` implementation. |
-| `LogRecord` | `log_record.dart` | One event plus the session snapshot; `toMap()` is the only serialisation boundary. |
-| `AppEvent` | `app_event.dart` | Sealed vocabulary: session start/end, auth, Firestore, route, update gate, App Check, claim, error. |
-| `SessionContext` | `session_context.dart` | Immutable identifiers of one launch, plus the pure id helpers. |
-| `logRecordKeys`, `redactRoute`, `redactCollection`, `redactCode`, `readErrorCode` | `redaction.dart` | The allowlist and the redactions every record passes through (see `docs/redaction.md`). |
-| `SentrySink` / `SentryTransport` | `sentry_sink.dart` | One breadcrumb per record; errors and warnings are also events. The transport isolates the SDK statics so the mapping is testable. |
-| `sentryLevelFor`, `scopeTagsFor`, `shouldCapture`, `scrubEvent`, `scrubBreadcrumb` | `sentry_policy.dart` | The level mapping, scope tags and the second line of defence (see `docs/redaction.md`). |
-| `SentryStartup`, `BuildIdentity`, `readBuildIdentity` | `sentry_startup.dart` | The Sentry option values as pure data, plus the web/iOS build identity. |
-| `appLogOrNull`, `authOutcomeFor`, `createLaunchDiagnostics` | `diagnostics.dart` | Null-safe accessor, the auth-outcome mapping and the launch composition. |
-| `RouteChangeRecorder` | `../router.dart` | Records one `routeChanged` per visible route pattern change. |
-| `SupportCodeTile` | `../../common/widgets/support_code_tile.dart` | The six-character code with a copy action. |
+Start at the facade and the sink seam; list the current files with
+`find lib/core/logging -name '*.dart' | sort`:
+
+- `app_log.dart` — `AppLog`, the seam: `event`, `error`, `routeChanged`, `setUserRef`,
+  `flush`, `breadcrumbs`.
+- `log_sink.dart` — `LogSink` and the debug-only `ConsoleSink`.
+- `log_record.dart`, `app_event.dart` and `session_context.dart` — one event plus the session
+  snapshot (`LogRecord.toMap()` is the only serialisation boundary), the sealed `AppEvent`
+  vocabulary, and the immutable launch identifiers with their pure id helpers.
+- `redaction.dart` — the allowlist and redactions every record passes through (see
+  `docs/redaction.md`).
+- `sentry_sink.dart` and `sentry_policy.dart` — one breadcrumb per record, with errors and
+  warnings also events; the level mapping, scope tags and the second line of defence (see
+  `docs/redaction.md`).
+- `sentry_startup.dart` and `diagnostics.dart` — Sentry option values and build identity,
+  the null-safe accessor, the auth-outcome mapping and the launch composition.
+- `../router.dart` and `../../common/widgets/support_code_tile.dart` — `RouteChangeRecorder`
+  (one `routeChanged` per visible route pattern change) and `SupportCodeTile` (the
+  six-character code with a copy action).
 
 ## Invariants
 
@@ -52,8 +57,9 @@ SDK.
 - **`ConsoleSink(enabled: …)` takes the debug gate as an argument** (the composition root
   passes `kDebugMode`), so the branch is testable in a VM test. Release builds pass `false`.
 - `test/no_debug_print_test.dart` scans every `lib/**/*.dart` for `debugPrint`,
-  `debugPrintStack` and `developer.log`, and skips `log_sink.dart` by path. The Profile page's
-  former `debugPrintStack` now reports `profile-load-failed` through `AppLog`.
+  `debugPrintStack` and `developer.log`, and skips `log_sink.dart` by path. Profile errors
+  report `profile-load-failed` through `AppLog`; no `debugPrint` remains outside
+  `log_sink.dart`.
 - **Every record is a Sentry breadcrumb; only the diagnostic families are events.**
   `ErrorEvent` → `error`; `FirestoreErrorEvent`, a failed `AuthStateEvent` and an
   `UpdateGateEvent` with `result: failedOpen` → `warning`; everything else → `info`, breadcrumb
@@ -84,14 +90,7 @@ re-check the allowlist.
 
 ## How it is tested
 
-`test/core/logging/` mirrors the files; no Firebase, literals bound to `const` variables,
+Tests live under `test/core/logging/`; no Firebase, literals bound to `const` variables,
 `getIt` only where the seam requires it and always `await getIt.reset()` first.
-
-- `test/core/logging/session_context_test.dart` — Crockford encoding (known vectors), support-code alphabet and
-  length, `user_ref` shape/stability/uniqueness, build resolution, route redaction.
-- `test/core/logging/log_record_test.dart` — every event's name/fields, allowlisted keys, code dropping,
-  `user_ref` absent when signed out, stack outside the map.
-- `test/core/logging/app_log_test.dart` — fan-out to sinks, error message never captured, uid never emitted,
-  route redaction, 30-breadcrumb cap, sink/`toString` failures swallowed, `flush`.
-- `test/core/logging/log_sink_test.dart` — `ConsoleSink` prints when enabled and is silent when disabled.
-- `test/core/logging/route_literals_test.dart` — every page route constant is in `logRouteLiterals`.
+List the current files with `find test/core/logging -name '*_test.dart' | sort`; each file
+is named for the unit under test, and each test for the behaviour it pins.

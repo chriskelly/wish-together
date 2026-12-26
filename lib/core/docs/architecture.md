@@ -1,6 +1,6 @@
 # Core architecture
 
-Scope: what `lib/core/` is responsible for, its key types, and the startup order
+Scope: what `lib/core/` is responsible for, its entry points, and the startup order
 that wires them. Read before adding a shared type or changing `lib/main.dart`.
 Paths are relative to `lib/core/`, then to the repository root.
 
@@ -14,27 +14,44 @@ Paths are relative to `lib/core/`, then to the repository root.
 - The reporting façade (`logging/`) — typed events, identifier derivation, and the
   breadcrumb allowlist; see `logging/AGENTS.md`.
 
-## Key types
+## Entry points
 
-| Type | File | What it is |
-| ---- | ---- | ---------- |
-| `FirebaseRepository<T>` | `data/firebase_repository.dart` | Abstract base for feature repositories. |
-| `resolveFirestoreDatabaseId` / `createFirestoreInstance` | `firestore_target.dart` | Build-time Firestore database selection (`WT_FIRESTORE_DATABASE`). |
-| `createRouter(AuthSession, {UserRepository?, String? initialLocation})` / `handleRedirect(...)` | `router.dart` | The `go_router` graph and the redirect contract. |
-| `RouteChangeRecorder` / `AuthListenable` | `router.dart` | The two instrumentation seams: one `routeChanged` per visible route pattern change, and the auth transition that owns `AppLog.setUserRef`. |
-| `routeExtra<T>` / `RouteUnavailablePage` / `routeUnavailableMessage` | `route_state.dart` | The one sanctioned read of a navigation extra, and the create-route restore fallback when it is gone. |
-| `EntityNotFoundPage` / `EntityEditLoader<T>` | `entity_edit_page.dart` | Shared id-loading state and missing-entity fallback for the edit routes. |
-| `AppLog` / `LogSink` / `SessionContext` / `AppEvent` / `LogRecord` | `logging/` | The typed reporting seam (the facade is pure Dart; only the Sentry files know the SDK) and its vocabulary. |
-| `appOrigin` / `locationFromUniversalLink(...)` | `app_urls.dart` | Canonical URL and the allowlisted Universal-Link → location mapping. |
-| `DeepLinkService` | `deep_links.dart` | iOS link delivery (`app_links`) with a startup queue and a warm-link callback. |
-| `setupServiceLocator({firestore, appLog, authSession})` / `getIt` | `service_locator.dart` | Registers the log (eagerly, when supplied), repositories and use cases. `firestore` and `authSession` are composition seams: production passes neither, a caller with its own supplies it. A supplied session that is not an `AuthService` makes `getIt<AuthService>()` throw, so the sign-in, verification and deletion screens are unbuildable for it. |
-| `disableAutomaticRetry` / bridge providers | `providers.dart` | The root retry policy and the temporary getIt bridge presentation reads through; see `docs/state.md`. |
-| `PackageInfoLoader` | `platform_info.dart` | The injectable `PackageInfo.fromPlatform` seam shared by the update gate and the build-identity read. |
-| `isNativeIos(...)` | `platform_info.dart` | The shared native-iOS predicate behind the update, sign-in, deep-link and App Check gates. |
-| `BrandPalette` / `BrandGeometry` / `buildTextTheme` | `design_tokens.dart` | Brand values, geometry and the type scale. |
-| `fabReserve(BuildContext, {gap})` | `fab_layout.dart` | Bottom reserve that keeps a scrollable page's last row clear of a floating action button. |
-| `KeyboardDismissal` | `keyboard_dismissal.dart` | App-wide downward-swipe gesture that unfocuses the keyboard. `WishTogetherApp` installs it in `MaterialApp.builder`, so it covers every route and dialog. |
-| `lightTheme`, `darkTheme` | `theme.dart` | Material 3 themes built from `BrandPalette`; the only theme entry points. |
+Start from the composition roots and contracts the rest of the app imports. List the
+current top-level files with `find lib/core -maxdepth 1 -name '*.dart' | sort`; `data/` and
+`logging/` hold the repository base and the reporting seam.
+
+- `data/firebase_repository.dart` and `firestore_target.dart` — `FirebaseRepository<T>` is
+  the repository base, and `resolveFirestoreDatabaseId` / `createFirestoreInstance` select
+  the database at build time (`WT_FIRESTORE_DATABASE`); see `docs/data-access.md`.
+- `service_locator.dart` and `providers.dart` — `setupServiceLocator({firestore, appLog,
+  authSession})` / `getIt` register the log, repositories and use cases, and
+  `disableAutomaticRetry` is the root retry policy behind the bridge providers.
+  `firestore` and `authSession` are composition seams: production passes neither; a caller
+  with its own supplies it. A supplied session that is not an `AuthService` makes
+  `getIt<AuthService>()` throw, so the sign-in, verification and deletion screens are
+  unbuildable for it. See `docs/state.md`.
+- `router.dart`, `route_state.dart`, `entity_edit_page.dart` and `route_error_page.dart` —
+  `createRouter` / `handleRedirect` are the router contract, `RouteErrorPage` is the explicit
+  error page passed to `errorPageBuilder`, `routeExtra` is the one sanctioned read of a
+  navigation extra (with `RouteUnavailablePage` / `routeUnavailableMessage` as its restore
+  fallback), and `EntityEditLoader<T>` / `EntityNotFoundPage` provide shared id loading and
+  the missing-entity fallback for edit routes. See `docs/router.md`.
+- `logging/` — `AppLog` is the typed reporting facade, `LogSink` the sink seam, and
+  `SessionContext` carries the launch identifiers; see `logging/AGENTS.md` and
+  `logging/docs/pipeline.md`.
+- `app_urls.dart` and `deep_links.dart` — `appOrigin` is the canonical origin,
+  `locationFromUniversalLink` maps allowlisted Universal Links to locations, and
+  `DeepLinkService` delivers iOS links with a startup queue and warm-link callback; see
+  `docs/deep-links.md`.
+- `design_tokens.dart` and `theme.dart` — brand values, geometry and the type scale live in
+  `design_tokens.dart`; `lightTheme` / `darkTheme` are the only theme entry points. See
+  `docs/design-system.md`.
+
+The remaining top-level files are small shared helpers: `platform_info.dart` supplies the
+injectable `PackageInfoLoader` seam and the shared `isNativeIos(...)` predicate,
+`fab_layout.dart` holds the floating-action-button bottom reserve, and `keyboard_dismissal.dart`
+installs the app-wide downward-swipe keyboard dismissal in `MaterialApp.builder`, covering every
+route and dialog.
 
 ## Data flow
 

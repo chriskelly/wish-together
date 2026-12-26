@@ -55,7 +55,14 @@ The area is split into `domain/`, `data/`, `application/` and
 - `ShareWishlistWithGroupUseCase` rewrites the wishlist's `sharedWithGroups` with the group id
   added only when absent, which is what makes a repeated share harmless.
 - The group's "Shared Wishlists" list is the set of wishlists whose `sharedWithGroups`
-  `arrayContains` the group id; a wishlist is removed by its owner.
+  `arrayContains` the group id; a wishlist is removed by its owner. Each row renders inside a
+  `BrandCard` at the page's row margin. `GroupWishlistRow` shows the viewer's own wishlist
+  without waiting on an owner read, shows loading for another owner until the profile
+  resolves, and falls back to the unknown-owner label when the resolved owner has no display
+  name (including a blank one) or the profile read fails.
+- At a phone width, the Leave Group tap target does not intersect the Share Wishlist button.
+  Only the owner's member row is labelled Owner, and a long unbroken member name truncates
+  with an ellipsis before that label.
 - The invite format is `<origin>/join?group=<groupId>` — a real path, not a hash URL. Web
   uses the current origin; native uses `https://wishtogether.gift`. On iOS the URL is a
   Universal Link (`app_links`); the router receives the location `/join?group=<groupId>` and
@@ -85,40 +92,7 @@ is passed in from the UI.
 
 ## How it is tested
 
-- `test/features/group/application/` — all five use cases with `mocktail` mocks registered
-  in `getIt` (owner-as-member, unauthenticated throw, exception propagation, and the
-  idempotent share case).
-- `test/features/group/data/group_repository_test.dart` — join/leave array operations
-  plus `listForMember`, `listOwnedBy`, and `transferOwnership` (both fields, and the
-  departing member gone) against `FakeFirebaseFirestore`.
-- `test/core/router_test.dart` covers the invite-link redirect matrix.
-- `test/features/group/presentation/group_details_page_test.dart` pins the invite URL
-  (canonical origin off web, supplied origin, encoded id) and the page's layout: at a
-  phone width, scrolled to the end, the Leave Group tap target does not intersect the
-  Share Wishlist button, tapping Leave Group opens the leave confirmation, an owner sees
-  no Leave Group button, and the floating button opens the share dialog. The bar carries
-  the invite and edit controls for the owner only. A shared wishlist renders inside a
-  `BrandCard` at the page's row margin (the inner `Card` is pinned by
-  `test/common/widgets/brand_card_test.dart`). A long unbroken member name truncates with
-  an ellipsis before the Owner/Member label, a name that fits is not truncated, and only
-  the owner's row is labelled Owner.
-- `test/features/group/presentation/join_group_page_test.dart` drives the real `/join` route
-  through a `GoRouter` and pins the invite outcomes: an existing member lands on
-  `/group/<id>` with no tap, no interstitial and no `/join` left in the router's matches,
-  and the engine is told to replace the browser entry (recorded from the navigation
-  channel); a non-member sees the invitation; a failed group fetch shows "This invitation is
-  no longer valid." and stays on `/join`; the loading state holds while the fetch is
-  pending; a second invite link re-reads the new group; a rebuild reads the group only once;
-  and Join Group still joins and lands on the group. The page also renders the invitation
-  when no session is present, which is defensive: the router normally sends a signed-out
-  visitor to login first.
-- The same page test's `state` group covers the migration through `ProviderScope(overrides:)`:
-  each read delivers its data, one subscription per read across a page rebuild, a text-scale
-  change and opening/closing the share dialog, a cancel when the page leaves, one owner profile
-  read, the group error scaffold, the signed-out page (owner controls, Leave and the Share button
-  gone; its add control opens a dialog that neither queries nor writes), and remove and leave
-  going through the providers. Those two are the only widget tests that cover the group pages.
-- `test/features/group/presentation/group_wishlist_row_test.dart` covers the row's owner
-  line: the viewer's own wishlist (even while the owner read is pending or has failed), the
-  loading state for another owner, a named owner, and the unknown-owner fallback for a null,
-  whitespace-only, or failed owner profile.
+Tests live under `test/features/group/<layer>/`; the invite-link redirect matrix lives in
+`test/core/router_test.dart`. List the current files with
+`find test/features/group -name '*_test.dart' | sort`; each file is named for the unit under
+test, and each test for the behaviour it pins.

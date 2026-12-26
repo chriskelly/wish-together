@@ -82,46 +82,16 @@ do not add a route with a bare `builder` and no page. The page type is pinned by
   refresh re-parse the encoded match list, whose codec cannot serialise a leave guard or a
   domain object, so a restored page can be rebuilt with no extra even though the original push
   carried one. Edit routes no longer read extras (`EditItemRouteArgs` is removed); the create
-  and verification routes read extras only through `routeExtra` (`route_state.dart`), and a
-  restore that still reaches a route builder without its extra renders a safe fallback
-  (`RouteUnavailablePage` for create, the invalid-link copy for verification) instead of a
-  throwing build.
+  and verification routes read extras only through `routeExtra` (`route_state.dart`), which
+  checks the requested type, and a restore that still reaches a route builder without its extra
+  renders a safe fallback (`RouteUnavailablePage` for create, the invalid-link copy for
+  verification) instead of a throwing build. Only `route_state.dart` reads a navigation extra
+  directly; a source scan rejects a direct read elsewhere and an immediately null-checked
+  `routeExtra` result as a backstop.
 
 ## How it is tested
 
-- `test/core/router_test.dart` drives `handleRedirect` across the logged-out /
-  logged-in-without-name / logged-in-with-name matrix, including join-link redirects, with
-  a mocked `AuthSession` and `UserRepository`; it also pins the `getIt<UserRepository>()`
-  fallback, the edit redirects and builders (allowed without an extra, missing/blank ids safe,
-  `EntityNotFoundPage` fallbacks, item `onExit` through the edit page guard), the create
-  redirect/builder fallbacks, deep links that load the wishlist, group and item editors by id,
-  missing-entity fallbacks, and named edit navigation URL reflection. Its route-diagnostics
-  tests mount routers and pin visible-destination patterns for go, redirects, error routes,
-  pattern dedupe and initial-location seeding.
-- `test/core/entity_edit_page_test.dart` pins `EntityEditLoader`'s spinner, value rendering,
-  initial-error fallback and stream cancellation, and retaining a built child's state when the
-  stream errors after a value.
-- `test/features/wishlist/presentation/wishlist_form_page_test.dart`,
-  `test/features/group/presentation/group_form_page_test.dart` and the `ItemEditPage` group in
-  `item_form_page_test.dart` cover each id loader rendering and saving through a router parent.
-- `test/features/auth/presentation/login_page_test.dart` pins that returning from `/verify` via
-  AppBar or system back retags later auth events `/login`, and that a signed-out startup deep
-  link records `/wishlist/:id` then `/login`.
-- `test/core/router_pages_test.dart` walks the configured route graph and pins every route to
-  a `MaterialPage`, then pins a normal route at runtime, the unknown-location error page's
-  Material chrome, and its Home action.
-- `test/core/route_state_test.dart` pins `routeExtra`'s type gate and the unavailable page;
-  `test/core/router_extra_guard_test.dart` rejects a direct extra read outside
-  `route_state.dart` and an immediately null-checked `routeExtra` result (a local can still
-  launder the read; the scan is a backstop).
-- `test/features/wishlist/presentation/item_form_page_test.dart` drives create and edit through
-  the production routes with no edit extra, pins browser back while the edit is still loading,
-  the guard after a router refresh, and replays the history restore and a signed-in router
-  refresh that rebuild the pushed create page without its guard (WISH-TOGETHER-F), expecting
-  the unavailable page, not a throwing build.
-- `test/core/app_urls_test.dart` pins the Universal-Link mapping: https/host/path allowlist,
-  query encoding, and the debug-vs-release host sets.
-- `test/core/deep_links_test.dart` pins the startup queue, warm-link forwarding (including the
-  no-replay rule), and the native-iOS gate decision.
-- `test/core/deep_link_config_test.dart` pins the AASA content, both hosting AASA settings,
-  the entitlements split, and the disabled engine handler.
+Router, edit-loader and deep-link tests live under `test/core/`, and each feature's id-loading
+forms are covered beside its own page tests. List the current core files with
+`find test/core -maxdepth 1 -name '*_test.dart' | sort`; each file is named for the unit under
+test, and each test for the behaviour it pins.

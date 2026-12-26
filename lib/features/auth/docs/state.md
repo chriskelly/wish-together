@@ -55,6 +55,10 @@ read lifecycles of the home and profile pages. Read before touching
   `automaticallyImplyLeading: false` so a future `push` cannot put an automatic arrow on the
   onboarding state; `ProfilePage` supplies the arrow itself through `leading`, which is why the
   two states stay a decision the page makes rather than one the bar infers.
+- **Home rows own their delete flow after confirmation.** A confirmed wishlist delete calls
+  `deleteWithItems`; a confirmed group delete calls `delete`, and the delete action is offered
+  only to the owner. Cancelling writes nothing, and a failed delete shows the error snackbar
+  instead of the success one.
 - **A profile read that throws or finds no document shows an error with Retry.**
   `ProfilePage` models its single read as `ProfileLoadState` (`loading`, `loaded`, `failed`).
   A throw from `LoadUserProfileUseCase` — which deliberately propagates rather than swallowing —
@@ -103,42 +107,7 @@ read lifecycles of the home and profile pages. Read before touching
 
 ## How it is tested
 
-- `test/features/auth/application/` — `LoadUserProfileUseCase` and
-  `SaveUserProfileUseCase` with `mocktail` mocks registered in `getIt` (including the
-  "new user gets a default wishlist" and "signed-out throws" cases).
-- `test/features/auth/data/user_repository_test.dart` — `streamUsersFromIds` against
-  `FakeFirebaseFirestore`.
-- `test/features/auth/presentation/home_page_test.dart` — the home page's reads, sign-out and
-  delete flows against mocked repositories in a `ProviderScope`: no read is issued after
-  sign-out, even for a late snapshot and a rebuild; a page built with no signed-in user reads
-  nothing, renders the spinner and survives a rebuild; the three reads start together and a
-  rebuild, text-scale change or delete dialog adds none; the page shows its loading state
-  during a sign-out and after a failed restart while keeping the profile and sign-out
-  controls; a failed sign-out with a live session restarts the reads, clears the previous
-  error and leaves no extra listener behind; a tap during a sign-out is ignored and served
-  again once it settles; a failed sign-out that cleared the session starts nothing and shows
-  only the loading state; a list error clears when data arrives; a failed or empty profile
-  read shows the error screen, including a failure after data; a fresh page after a successful
-  sign-out reads again; the confirmed wishlist delete calls `deleteWithItems` rather than the
-  document-only `delete`, the group owner's delete calls `delete`, a member gets no delete,
-  cancelling calls neither, and a failed cascade shows the error snackbar instead of the
-  success one.
-- `test/features/auth/presentation/home_state_test.dart` — the provider transitions without
-  widgets: the read gate cancels all three streams before the credential clears (reversing the
-  two calls fails it), an error followed by done stays an error instead of becoming the empty
-  fallback, a value followed by done keeps that value, and a failed sign-out after the page left
-  re-reads the gate instead of touching the disposed one.
-- `test/features/auth/presentation/profile_page_test.dart` — the profile page's exits:
-  `shouldShowProfileBackButton` (a new user, a still-loading profile, and a failed read get no
-  arrow; a loaded existing user does), `profilePageTitle` (onboarding and edit titles only once
-  loaded), and `profileExitTarget` (a `redirect_to` destination — including an invitation path
-  — is returned unchanged, with `/` as the fallback for absent, blank, or self-referential
-  values). The same helper drives Save's exit. It also drives the page itself against a mocked
-  `LoadUserProfileUseCase` in `getIt` for the load states: a throw shows the error with no back
-  arrow, Save or delete section; a `null` result shows the same error; a successful Retry
-  renders the form (with an arrow for an existing user, without one for a nameless user); a
-  failed Retry keeps Retry available; a double tap starts one read; a Retry in flight shows the
-  spinner; and a read that fails after the page is disposed raises nothing. One case pushes the
-  page onto a navigator, where an implicit leading arrow would be allowed, and asserts a new user
-  still gets none.
-- `test/core/router_test.dart` covers the auth redirect matrix.
+Tests mirror the four layers under `test/features/auth/<layer>/`; the auth redirect matrix
+lives in `test/core/router_test.dart`. List the current files with
+`find test/features/auth -name '*_test.dart' | sort`; each file is named for the unit under
+test, and each test for the behaviour it pins.

@@ -53,7 +53,7 @@ parent wishlist is currently shared with at least one group, so a crafted client
 of every shared wishlist — no invite, group join or membership needed. Item reads and claim
 writes are still gated on the parent wishlist, which is narrower than the wishlist read.
 Because any reader of a shared wishlist can add their own claim, any signed-in user can claim
-every unclaimed item in every shared wishlist. An owner's content edit no longer drops claims,
+every unclaimed item in every shared wishlist. An owner's content edit does not drop claims,
 so a claim persists until that reader removes it, the owner removes the item's claims, or the
 item is deleted. The cap is a count,
 not a lock: the rules cannot serialise it, so two hostile clients racing for the last slot can

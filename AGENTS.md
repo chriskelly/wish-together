@@ -35,7 +35,7 @@ staging `staging`); phone OTP, Google on web and App Check; tests with `flutter_
 | How do I triage a report or review production Sentry data? | `docs/sentry-operations.md` · `.agents/skills/sentry-triage/` · `.agents/skills/sentry-review/` |
 | What do the Firestore rules allow? | `docs/authorization.md` |
 | How do CI, staging and releases work? | `docs/ci.md` · `docs/staging.md` · `docs/release.md` |
-| How do I migrate Firestore data? | `docs/migrations.md` (why, claims shape, flags, exit codes) · `docs/migration-runbook.md` (freeze, export, rehearsal, production, rollback) |
+| How do I migrate Firestore data? | `docs/migrations.md` (why, claims shape, flags, exit codes) |
 | App icons, invite links | `docs/icons.md` · `docs/deep-links.md` |
 | Real auth on a preview, listing screenshots | `.agents/skills/preview-auth/` · `.agents/skills/appstore-screenshots/` |
 

@@ -144,8 +144,8 @@ service cloud.firestore {
         }
 
         // The cap holds on every write. A document without `claimLimit`
-        // (written before the migration) errors here and is denied until it is
-        // migrated, which the release runbook does before the rules deploy.
+        // (written before the migration) errors here and is denied until the
+        // migration adds it.
         function claimsFitLimit() {
           return requestClaims() is map
                  && (request.resource.data.claimLimit == 0

@@ -43,9 +43,9 @@ one.
 
 - **Kill switch:** the default minimum is `0`, so the gate does nothing until a
   maintainer deliberately raises the key.
-- **Fail open:** a Remote Config fetch that throws or exceeds the 3-second
+- **Fail open:** a Remote Config fetch that throws or exceeds the 1-second
   timeout is treated as "no minimum". A missing or unparseable build number
-  also never blocks. The update check is bounded (5 seconds) so a hung plugin
+  also never blocks. The update check is bounded (1.5 seconds) so a hung plugin
   cannot delay startup indefinitely; it runs before the first Flutter frame, so
   a slow check delays that frame up to the bound. Firebase initialization and
   App Check activation are not part of that bound.

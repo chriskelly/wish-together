@@ -113,6 +113,43 @@ void main() {
       expect(event.reason, 'remote-config-unavailable');
     });
 
+    test('pins the launch timeout budget', () {
+      // Arrange
+      const expectedFetch = Duration(seconds: 1);
+      const expectedTotal = Duration(milliseconds: 1500);
+
+      // Act
+      final fetch = AppUpdateService.defaultFetchTimeout;
+      final total = AppUpdateService.defaultTotalTimeout;
+
+      // Assert
+      expect(fetch, expectedFetch);
+      expect(total, expectedTotal);
+      expect(total, greaterThanOrEqualTo(fetch));
+    });
+
+    test(
+      'fails open at the default fetch bound inside the total budget',
+      () async {
+        // Arrange
+        when(() => remoteConfig.fetchAndActivate())
+            .thenAnswer((_) => Completer<bool>().future);
+        final events = captureGateEvents();
+        final service = serviceWith();
+
+        // Act
+        final decision = await service.check();
+
+        // Assert: the fetch bound, not the outer total bound, produced this
+        // decision.
+        expect(decision.isBlocked, isFalse);
+        expect(decision.isConclusive, isFalse);
+        final event = events.eventsOf<UpdateGateEvent>().single;
+        expect(event.result, UpdateGateResult.failedOpen);
+        expect(event.reason, 'remote-config-unavailable');
+      },
+    );
+
     test('fails open when Remote Config does not answer in time', () async {
       // Arrange
       when(() => remoteConfig.fetchAndActivate())

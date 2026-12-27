@@ -53,11 +53,12 @@ class AppUpdateService {
   static const String defaultUpdateUrl = '';
 
   /// How long the Remote Config SDK waits for a response.
-  static const Duration defaultFetchTimeout = Duration(seconds: 3);
+  static const Duration defaultFetchTimeout = Duration(seconds: 1);
 
   /// Upper bound for the whole check, including the plugin calls that
-  /// [defaultFetchTimeout] does not cover.
-  static const Duration defaultTotalTimeout = Duration(seconds: 5);
+  /// [defaultFetchTimeout] does not cover. Kept short enough to absorb at
+  /// launch and above [defaultFetchTimeout] so the fetch bound fires first.
+  static const Duration defaultTotalTimeout = Duration(milliseconds: 1500);
 
   /// `--dart-define=WT_DISABLE_UPDATE_GATE=true` produces a maintainer build
   /// that never blocks. It is intentionally not reachable from the UI.

@@ -30,8 +30,8 @@ class UpdateRequiredPage extends StatefulWidget {
   /// Re-runs the gate and reports whether the app may start. Null hides the
   /// retry.
   ///
-  /// The callback must be self-bounding; production wraps the service's
-  /// 5-second total check timeout.
+  /// The callback must be self-bounding; production relies on the service's
+  /// total check timeout.
   final Future<bool> Function()? onCheckAgain;
 
   /// Maximum time to wait for the store action, so a hung launcher cannot

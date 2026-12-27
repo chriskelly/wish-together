@@ -17,7 +17,8 @@ read lifecycles of the home and profile pages. Read before touching
   `false` and the control is not rendered at all.
 - `UserRepository extends FirebaseRepository<User>` — collection `users`.
   `getOrCreateUser(uid, {email, displayName, phoneNumber})` returns the existing document
-  or creates one. `streamUsersFromIds(ids)` feeds the group members list.
+  or creates one. `streamUsersFromIds(ids)` feeds the group members list, reading the ids in
+  batches of at most 30 and combining the batch streams.
 - `User` — `id`, `displayName`, `email`, `phoneNumber`; `copyWith` / `toMap` / `fromMap`.
   `hasDisplayName` (the user name has content once trimmed) is what "onboarded" means, and
   `isNonBlankName(value)` is the one blank check the form validator and `hasDisplayName` share.

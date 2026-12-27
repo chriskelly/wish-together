@@ -69,6 +69,12 @@ because `.` would walk `node_modules`.
   which holds GitHub's published host keys. To update it, compare `ssh-keyscan github.com`
   from a trusted network with the `ssh_keys` field of `https://api.github.com/meta`, verify
   the fingerprints against GitHub's documented values, and commit the verified lines.
+- The production rules deploy deliberately has no GitHub `environment` / required-reviewer
+  gate. With one maintainer it would not be an independent check, pending deployments can
+  queue behind newer merges so approving an older run could republish stale rules, and
+  reviewers and branch policies live in GitHub settings rather than git. Merging to `master`
+  still publishes the rules after the emulator suite passes; hold merges when a pause is
+  needed.
 
 ## Release notes
 

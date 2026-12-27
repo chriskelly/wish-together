@@ -3,9 +3,12 @@ rules_version = '2';
 // Content writes are owner-only. The one exception is an item's `claims` map,
 // where any reader of that wishlist's items may add or remove their own key.
 //
-// Reads are open to any signed-in user, except listing groups (members only)
-// and any item whose wishlist has never been shared. Anything finer needs a
-// join across documents, which Firestore rules cannot express.
+// Reads are open to any signed-in user, except listing groups and any item
+// whose wishlist has never been shared. Listing groups is members-only so a
+// user enumerates their own groups without exposing the whole collection, plus
+// a second owner-pinned rule so `where('ownerId', '==', uid)` is provable; the
+// owner is always a member, so the listable set is unchanged. Anything finer
+// needs a join across documents, which Firestore rules cannot express.
 //
 // Signing in is the only trust boundary the rules can see: the app has no
 // allow-list, so "signed in" means "any account", not "family".

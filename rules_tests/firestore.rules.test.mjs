@@ -30,7 +30,10 @@ let env;
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: 'demo-wishtogether',
-    firestore: { rules: RULES, host: '127.0.0.1', port: 8085 },
+    // `emulators:exec` exports the running emulator's address from
+    // `rules_tests/firebase.json`; omitting host/port keeps that file the only
+    // source.
+    firestore: { rules: RULES },
   });
 });
 

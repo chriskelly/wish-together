@@ -28,9 +28,9 @@ cannot be exercised in one process, or are app behaviour the harness reproduces 
    immediately" needs two real sessions.
 6. **The 30-value `whereIn` cap is enforced per document.** Firestore rejects an over-limit
    query whatever the data; the fake throws only once it evaluates a document, and returns an
-   empty list when the collection is empty. `UserRepository.streamUsersFromIds` does not chunk,
-   so a group with 31 or more members fails the members read on both backends — a limit of the
-   app that a sparse fixture can hide.
+   empty list when the collection is empty. `UserRepository.streamUsersFromIds` splits ids into
+   batches of at most 30 and combines the results, so the member list works for any group size;
+   the parity tests pin the fake's per-document cap through a raw `streamWhere` query.
 7. **Platform plugins are inert.** Share, external-URL launch and sign-in sheets either no-op
    or depend on the browser. Everything up to the plugin call can be verified; the call itself
    cannot.

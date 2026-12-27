@@ -46,6 +46,9 @@ service cloud.firestore {
                     && request.resource.data.ownerId == request.auth.uid
                     && request.resource.data.members == [request.auth.uid];
 
+      // Membership is intentionally uncapped: any signed-in user holding the
+      // group id may join themselves, and groups are expected to stay small.
+      //
       // Incremental and field-bounded: rename, self-join, self-leave, or the
       // owner handing the group to another member so it survives them deleting
       // their account. Only that last case changes `ownerId`.

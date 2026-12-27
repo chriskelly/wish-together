@@ -478,19 +478,19 @@ void main() {
     test(
       'rejects a thirty-one value whereIn once it evaluates a document',
       () async {
-        // ARRANGE: `UserRepository.streamUsersFromIds` sends the whole member
-        // list as one `whereIn`, and neither backend chunks it. The unrelated
-        // user document is what makes the fake evaluate the predicate.
+        // ARRANGE: `streamUsersFromIds` chunks its ids, so the over-limit query
+        // is issued through `streamWhere` directly. The unrelated user document
+        // is what makes the fake evaluate the predicate.
         final members = List<String>.generate(31, (index) => 'member-$index');
         final firestore = await seededStore(<String, Map<String, dynamic>>{
           'users/bystander': <String, dynamic>{'displayName': 'Bystander'},
         });
         final repository = UserRepository(firestore: firestore);
 
-        // ACT & ASSERT: a group this large fails the members read on both
-        // backends, so it is a limit of the app, not of the fake.
+        // ACT & ASSERT: a raw over-limit query fails on both backends; the
+        // fake reports it only once it evaluates a document.
         await expectLater(
-          repository.streamUsersFromIds(members),
+          repository.streamWhere(FieldPath.documentId, whereIn: members),
           emitsError(isA<ArgumentError>()),
         );
       },
@@ -499,7 +499,7 @@ void main() {
     test(
       'accepts a thirty-one value whereIn when it evaluates no document',
       () async {
-        // ARRANGE: the same over-limit query, against an empty collection.
+        // ARRANGE: the same raw over-limit query, against an empty collection.
         final members = List<String>.generate(31, (index) => 'member-$index');
         final firestore = await seededStore(<String, Map<String, dynamic>>{});
         final repository = UserRepository(firestore: firestore);
@@ -508,7 +508,12 @@ void main() {
         // cap inside its per-document predicate, so an over-limit query that
         // matches nothing looks fine here and is rejected by Firestore. A
         // scenario cannot be trusted to surface this limit.
-        expect(await repository.streamUsersFromIds(members).first, isEmpty);
+        expect(
+          await repository
+              .streamWhere(FieldPath.documentId, whereIn: members)
+              .first,
+          isEmpty,
+        );
       },
     );
 

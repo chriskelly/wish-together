@@ -39,6 +39,9 @@ The area is split into `domain/`, `data/`, `application/` and
 
 ## Invariants
 
+- Membership is intentionally uncapped: any signed-in user holding the group id joins themselves,
+  and groups are expected to stay small. The member list reads every member profile in batches of
+  at most 30 ids (`whereIn`'s Firestore limit) and combines the batch streams.
 - Membership changes are single field updates on the group document, so two concurrent joins cannot
   overwrite each other and there is no second collection to keep in sync.
 - Account deletion calls `transferOwnership`, which changes `ownerId` and `members` in one update;

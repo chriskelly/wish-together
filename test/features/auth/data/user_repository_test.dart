@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,6 +35,35 @@ class UnwritableUserRepository extends UserRepository {
   @override
   Map<String, dynamic> toFirestore(User user) =>
       throw StateError('write failed');
+}
+
+/// Serves one controllable stream per `whereIn` batch so tests can drive
+/// ordering and errors a live listener cannot force.
+class ControlledUserRepository extends UserRepository {
+  ControlledUserRepository(this.batchStreams, {super.firestore});
+
+  final List<Stream<List<User>>> batchStreams;
+  final List<List<String>> requestedBatches = <List<String>>[];
+  var _next = 0;
+
+  @override
+  Stream<List<User>> streamWhere(
+    Object field, {
+    Object? isEqualTo,
+    Object? isNotEqualTo,
+    Object? isLessThan,
+    Object? isLessThanOrEqualTo,
+    Object? isGreaterThan,
+    Object? isGreaterThanOrEqualTo,
+    Object? arrayContains,
+    List<Object?>? arrayContainsAny,
+    List<Object?>? whereIn,
+    List<Object?>? whereNotIn,
+    bool? isNull,
+  }) {
+    requestedBatches.add(whereIn!.cast<String>());
+    return batchStreams[_next++];
+  }
 }
 
 void main() {
@@ -92,6 +123,225 @@ void main() {
             },
           ]),
         );
+      },
+    );
+
+    test(
+      'streamUsersFromIds reads more than thirty users across chunked queries',
+      () async {
+        // ARRANGE: 35 users crosses Firestore's 30-value `whereIn` cap. With a
+        // single unbounded query the fake throws once it evaluates a document.
+        final userIds = List<String>.generate(35, (index) => 'user-$index');
+        for (final id in userIds) {
+          await fakeFirestore.collection(User.collectionName).doc(id).set(
+            <String, dynamic>{'displayName': id},
+          );
+        }
+
+        // ACT
+        final users = await userRepository.streamUsersFromIds(userIds).first;
+
+        // ASSERT
+        expect(users, hasLength(userIds.length));
+        expect(users.map((user) => user.id).toSet(), userIds.toSet());
+      },
+    );
+
+    test(
+      'streamUsersFromIds re-emits the merged list when a later batch changes',
+      () async {
+        // ARRANGE: 31 users, so the last id sits in the second batch.
+        final userIds = List<String>.generate(31, (index) => 'user-$index');
+        for (final id in userIds) {
+          await fakeFirestore.collection(User.collectionName).doc(id).set(
+            <String, dynamic>{'displayName': id},
+          );
+        }
+        final firstEmission = Completer<List<User>>();
+        final secondEmission = Completer<List<User>>();
+        var emissions = 0;
+        final subscription = userRepository.streamUsersFromIds(userIds).listen((
+          users,
+        ) {
+          emissions++;
+          if (emissions == 1) {
+            firstEmission.complete(users);
+          } else if (emissions == 2) {
+            secondEmission.complete(users);
+          }
+        });
+        addTearDown(subscription.cancel);
+
+        // ACT: wait for the initial merged list, then update a user in the
+        // second batch.
+        expect(await firstEmission.future, hasLength(userIds.length));
+        await fakeFirestore
+            .collection(User.collectionName)
+            .doc('user-30')
+            .update(<String, dynamic>{'displayName': 'Renamed'});
+
+        // ASSERT: the next emission still holds both batches, with the update.
+        final updated = await secondEmission.future;
+        expect(updated, hasLength(userIds.length));
+        expect(
+          updated.firstWhere((user) => user.id == 'user-30').displayName,
+          'Renamed',
+        );
+      },
+    );
+
+    test('streamUsersFromIds suppresses stale data while a batch is in error '
+        'and re-emits when it recovers', () async {
+      // ARRANGE: two controllable batches for 31 ids.
+      final firstBatch = StreamController<List<User>>();
+      final secondBatch = StreamController<List<User>>();
+      addTearDown(firstBatch.close);
+      addTearDown(secondBatch.close);
+      final repository = ControlledUserRepository(<Stream<List<User>>>[
+        firstBatch.stream,
+        secondBatch.stream,
+      ], firestore: FakeFirebaseFirestore());
+      final userIds = List<String>.generate(31, (index) => 'user-$index');
+      final emissions = <List<User>>[];
+      final errors = <Object>[];
+      final subscription = repository
+          .streamUsersFromIds(userIds)
+          .listen(emissions.add, onError: errors.add);
+      addTearDown(subscription.cancel);
+
+      firstBatch.add(<User>[User(id: 'user-0', displayName: 'Alice')]);
+      await pumpEventQueue();
+      expect(emissions, isEmpty, reason: 'waits for every batch');
+
+      secondBatch.add(<User>[User(id: 'user-30', displayName: 'Zoe')]);
+      await pumpEventQueue();
+      expect(emissions, hasLength(1));
+      expect(emissions.single.map((user) => user.id), <String>[
+        'user-0',
+        'user-30',
+      ]);
+
+      secondBatch.addError(StateError('boom'));
+      await pumpEventQueue();
+      expect(errors, hasLength(1));
+
+      // The other batch updating must not replace the error with stale data
+      // from the failed batch.
+      firstBatch.add(<User>[User(id: 'user-0', displayName: 'Alicia')]);
+      await pumpEventQueue();
+      expect(emissions, hasLength(1));
+
+      // Recovery emits fresh data from both batches.
+      secondBatch.add(<User>[User(id: 'user-30', displayName: 'Zoe B')]);
+      await pumpEventQueue();
+      expect(emissions, hasLength(2));
+      expect(emissions.last.map((user) => user.displayName), <String>[
+        'Alicia',
+        'Zoe B',
+      ]);
+    });
+
+    test(
+      'streamUsersFromIds splits ids into batches of at most thirty',
+      () async {
+        final controllers = List<StreamController<List<User>>>.generate(
+          3,
+          (_) => StreamController<List<User>>(),
+        );
+        addTearDown(() async {
+          for (final controller in controllers) {
+            await controller.close();
+          }
+        });
+        final repository = ControlledUserRepository(<Stream<List<User>>>[
+          for (final controller in controllers) controller.stream,
+        ], firestore: FakeFirebaseFirestore());
+        final userIds = List<String>.generate(61, (index) => 'user-$index');
+
+        final subscription = repository
+            .streamUsersFromIds(userIds)
+            .listen((_) {});
+        addTearDown(subscription.cancel);
+        await pumpEventQueue();
+
+        expect(repository.requestedBatches.map((batch) => batch.length), <int>[
+          30,
+          30,
+          1,
+        ]);
+      },
+    );
+
+    test('streamUsersFromIds closes the combined stream when a batch ends in error', () async {
+      final firstBatch = StreamController<List<User>>();
+      final secondBatch = StreamController<List<User>>();
+      addTearDown(firstBatch.close);
+      addTearDown(secondBatch.close);
+      final repository = ControlledUserRepository(<Stream<List<User>>>[
+        firstBatch.stream,
+        secondBatch.stream,
+      ], firestore: FakeFirebaseFirestore());
+      final userIds = List<String>.generate(31, (index) => 'user-$index');
+      final errors = <Object>[];
+      var done = false;
+      repository
+          .streamUsersFromIds(userIds)
+          .listen((_) {}, onError: errors.add, onDone: () => done = true);
+
+      firstBatch.addError(StateError('boom'));
+      await firstBatch.close();
+      await pumpEventQueue();
+
+      expect(errors, hasLength(1));
+      expect(done, isTrue);
+      expect(secondBatch.hasListener, isFalse);
+    });
+
+    test(
+      'streamUsersFromIds cancels every batch subscription on cancel',
+      () async {
+        final firstBatch = StreamController<List<User>>();
+        final secondBatch = StreamController<List<User>>();
+        addTearDown(firstBatch.close);
+        addTearDown(secondBatch.close);
+        final repository = ControlledUserRepository(<Stream<List<User>>>[
+          firstBatch.stream,
+          secondBatch.stream,
+        ], firestore: FakeFirebaseFirestore());
+        final userIds = List<String>.generate(31, (index) => 'user-$index');
+
+        final subscription = repository
+            .streamUsersFromIds(userIds)
+            .listen((_) {});
+        await pumpEventQueue();
+        expect(firstBatch.hasListener, isTrue);
+        expect(secondBatch.hasListener, isTrue);
+
+        await subscription.cancel();
+
+        expect(firstBatch.hasListener, isFalse);
+        expect(secondBatch.hasListener, isFalse);
+      },
+    );
+
+    test(
+      'streamUsersFromIds returns a single-subscription stream at every size',
+      () async {
+        for (final count in <int>[0, 1, 31]) {
+          final userIds = List<String>.generate(
+            count,
+            (index) => 'user-$index',
+          );
+          final stream = userRepository.streamUsersFromIds(userIds);
+          final subscription = stream.listen((_) {});
+
+          expect(
+            () => stream.listen((_) {}),
+            throwsStateError,
+            reason: '$count ids should still be single-subscription',
+          );
+          await subscription.cancel();
+        }
       },
     );
 
@@ -167,6 +417,27 @@ void main() {
       final stream = repository.streamUsersFromIds(<String>[uid]);
 
       // Assert: the listener still receives the error, not only the sink.
+      await expectLater(stream, emitsError(isA<TypeError>()));
+
+      final event = sink.eventsOf<FirestoreErrorEvent>().single;
+      expect(event.op, FirestoreOp.list);
+      expect(event.collection, User.collectionName);
+    });
+
+    test('reports and forwards a failed batched member stream', () async {
+      // Arrange: the malformed document is in the second of two batches.
+      final firestore = FakeFirebaseFirestore();
+      final userIds = List<String>.generate(31, (index) => 'user-$index');
+      await firestore.collection(User.collectionName).doc('user-30').set(
+        <String, dynamic>{'displayName': null},
+      );
+      final repository = ThrowingUserRepository(firestore: firestore);
+
+      // Act
+      final stream = repository.streamUsersFromIds(userIds);
+
+      // Assert: the combined stream forwards the batch error and the sink
+      // records it once.
       await expectLater(stream, emitsError(isA<TypeError>()));
 
       final event = sink.eventsOf<FirestoreErrorEvent>().single;

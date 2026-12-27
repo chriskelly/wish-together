@@ -28,8 +28,9 @@ An override that cannot use a base method (a different query shape, a batch comm
 call the **protected** `reportingFuture` / `reportingStream` instead of going to Firestore
 directly. Deleting one of those wrappers is a silent failure — it was the violation that
 made group-member loading fail with no record at all; `UserRepository.streamUsersFromIds`
-returns an empty stream for an empty id list and otherwise delegates to
-`streamWhere(FieldPath.documentId, whereIn: userIds)`. Report through the repository that
+returns an empty stream for an empty id list, splits the ids into batches of at most 30
+(Firestore's `whereIn` limit), and combines the batch streams so an emission waits for every
+batch and never shows a partial member list. Report through the repository that
 owns the collection, so `collectionName` names the right one: `deleteWithItems` reports its
 item page read and batch commit through the `ItemRepository`.
 

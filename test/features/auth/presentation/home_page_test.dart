@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +38,9 @@ const String wishlistDeletedMessage = 'Wishlist deleted.';
 const String groupDeletedMessage = 'Group deleted.';
 const String lateWishlistName = 'Late arrival';
 const String lateGroupName = 'Late group';
+const String longObjectName =
+    'A very long name that keeps going across the dialog width so it wraps '
+    'onto several lines instead of being cut off';
 
 void main() {
   late MockAuthService authService;
@@ -130,6 +134,28 @@ void main() {
   Future<void> forcePageRebuild(WidgetTester tester) async {
     tester.element(find.byType(HomePage)).markNeedsBuild();
     await tester.pump();
+  }
+
+  /// Pins a phone viewport for the long-name dialog checks.
+  void usePhone(WidgetTester tester) {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
+  /// Asserts the dialog shows the whole named message wrapped, not truncated.
+  void expectLongNameWraps(WidgetTester tester, String name) {
+    final message = find.text(namedDeleteCopy(name));
+    expect(message, findsOneWidget);
+    final messageText = tester.widget<Text>(message);
+    expect(messageText.maxLines, isNull);
+    expect(messageText.overflow, isNull);
+    expect(
+      tester.renderObject<RenderParagraph>(message).didExceedMaxLines,
+      isFalse,
+    );
+    expect(tester.takeException(), isNull);
   }
 
   /// Loads the page with all three reads filled: the user document first,
@@ -793,6 +819,49 @@ void main() {
 
     // Assert
     expect(find.text(namedDeleteCopy(groupName)), findsOneWidget);
+  });
+
+  testWidgets('keeps a long wishlist name readable in the delete dialog', (
+    tester,
+  ) async {
+    // Arrange: a narrow phone and a name long enough that the dialog has to
+    // wrap it onto several lines.
+    usePhone(tester);
+    final longWishlist = Wishlist(
+      id: 'w-long',
+      name: longObjectName,
+      ownerId: uid,
+    );
+    await loadSignedInHome(tester, wishlists: [longWishlist]);
+
+    // Act
+    await tester.tap(find.byTooltip('Delete Wishlist'));
+    await tester.pumpAndSettle();
+
+    // Assert: the dialog shows the whole name, wrapped rather than truncated.
+    expectLongNameWraps(tester, longObjectName);
+  });
+
+  testWidgets('keeps a long group name readable in the delete dialog', (
+    tester,
+  ) async {
+    // Arrange: a narrow phone and a name long enough that the dialog has to
+    // wrap it onto several lines.
+    usePhone(tester);
+    final longGroup = Group(
+      id: 'g-long',
+      name: longObjectName,
+      ownerId: uid,
+      members: [uid],
+    );
+    await loadSignedInHome(tester, groups: [longGroup]);
+
+    // Act
+    await tester.tap(find.byTooltip('Delete Group'));
+    await tester.pumpAndSettle();
+
+    // Assert: the dialog shows the whole name, wrapped rather than truncated.
+    expectLongNameWraps(tester, longObjectName);
   });
 
   testWidgets('offers no group delete to a member who is not the owner', (

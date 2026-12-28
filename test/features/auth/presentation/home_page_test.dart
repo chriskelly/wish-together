@@ -16,6 +16,8 @@ import 'package:wishtogether/features/group/domain/group.dart';
 import 'package:wishtogether/features/wishlist/data/wishlist_repository.dart';
 import 'package:wishtogether/features/wishlist/domain/wishlist.dart';
 
+import '../../../support/delete_confirmation_copy.dart';
+
 class MockAuthService extends Mock implements AuthService {}
 
 class MockUserRepository extends Mock implements UserRepository {}
@@ -133,12 +135,16 @@ void main() {
   /// Loads the page with all three reads filled: the user document first,
   /// then the two lists (the reads themselves start together when the page is
   /// created).
-  Future<void> loadSignedInHome(WidgetTester tester) async {
+  Future<void> loadSignedInHome(
+    WidgetTester tester, {
+    List<Wishlist>? wishlists,
+    List<Group>? groups,
+  }) async {
     await pumpHome(tester);
     userStream.add(user);
     await tester.pump();
-    wishlistStream.add([wishlist]);
-    groupStream.add([group]);
+    wishlistStream.add(wishlists ?? [wishlist]);
+    groupStream.add(groups ?? [group]);
     await tester.pump();
   }
 
@@ -570,6 +576,7 @@ void main() {
     // Act: confirm the deletion dialog.
     await tester.tap(find.byTooltip('Delete Wishlist'));
     await tester.pumpAndSettle();
+    expect(find.text(namedDeleteCopy(wishlistName)), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await tester.pumpAndSettle();
 
@@ -589,6 +596,7 @@ void main() {
     // Act: back out of the confirmation dialog.
     await tester.tap(find.byTooltip('Delete Wishlist'));
     await tester.pumpAndSettle();
+    expect(find.text(namedDeleteCopy(wishlistName)), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
     await tester.pumpAndSettle();
 
@@ -629,12 +637,162 @@ void main() {
     // Act
     await tester.tap(find.byTooltip('Delete Group'));
     await tester.pumpAndSettle();
+    expect(find.text(namedDeleteCopy(groupName)), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await tester.pumpAndSettle();
 
     // Assert
     verify(() => groupRepository.delete(group.id!)).called(1);
     expect(find.text(groupDeletedMessage), findsOneWidget);
+  });
+
+  testWidgets('leaves the group alone when the deletion is cancelled', (
+    tester,
+  ) async {
+    // Arrange
+    await loadSignedInHome(tester);
+
+    // Act: back out of the confirmation dialog.
+    await tester.tap(find.byTooltip('Delete Group'));
+    await tester.pumpAndSettle();
+    expect(find.text(namedDeleteCopy(groupName)), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+
+    // Assert: the group is kept and no snackbar claims otherwise.
+    verifyNever(() => groupRepository.delete(group.id!));
+    expect(find.text(groupDeletedMessage), findsNothing);
+  });
+
+  testWidgets('falls back to generic copy when the wishlist name is blank', (
+    tester,
+  ) async {
+    // Arrange: a legacy document with a whitespace-only name.
+    const blankName = '   ';
+    final blankWishlist = Wishlist(
+      id: 'w-blank',
+      name: blankName,
+      ownerId: uid,
+    );
+    await loadSignedInHome(tester, wishlists: [blankWishlist]);
+
+    // Act
+    await tester.tap(find.byTooltip('Delete Wishlist'));
+    await tester.pumpAndSettle();
+
+    // Assert: the generic sentence is shown with no empty quotes.
+    expect(
+      find.text('Are you sure you want to delete this wishlist?'),
+      findsOneWidget,
+    );
+    expect(find.text(namedDeleteCopy('')), findsNothing);
+  });
+
+  testWidgets('falls back to generic copy when the group name is blank', (
+    tester,
+  ) async {
+    // Arrange: a legacy document with a whitespace-only name.
+    const blankName = '   ';
+    final blankGroup = Group(
+      id: 'g-blank',
+      name: blankName,
+      ownerId: uid,
+      members: [uid],
+    );
+    await loadSignedInHome(tester, groups: [blankGroup]);
+
+    // Act
+    await tester.tap(find.byTooltip('Delete Group'));
+    await tester.pumpAndSettle();
+
+    // Assert: the generic sentence is shown with no empty quotes.
+    expect(
+      find.text('Are you sure you want to delete this group?'),
+      findsOneWidget,
+    );
+    expect(find.text(namedDeleteCopy('')), findsNothing);
+  });
+
+  testWidgets('shows a wishlist name with quotes literally in the dialog', (
+    tester,
+  ) async {
+    // Arrange
+    const specialName = 'Mo\'s "Big" List';
+    final specialWishlist = Wishlist(
+      id: 'w-special',
+      name: specialName,
+      ownerId: uid,
+    );
+    await loadSignedInHome(tester, wishlists: [specialWishlist]);
+
+    // Act
+    await tester.tap(find.byTooltip('Delete Wishlist'));
+    await tester.pumpAndSettle();
+
+    // Assert
+    expect(find.text(namedDeleteCopy(specialName)), findsOneWidget);
+  });
+
+  testWidgets('shows a group name with quotes literally in the dialog', (
+    tester,
+  ) async {
+    // Arrange
+    const specialName = 'The "A Team"';
+    final specialGroup = Group(
+      id: 'g-special',
+      name: specialName,
+      ownerId: uid,
+      members: [uid],
+    );
+    await loadSignedInHome(tester, groups: [specialGroup]);
+
+    // Act
+    await tester.tap(find.byTooltip('Delete Group'));
+    await tester.pumpAndSettle();
+
+    // Assert
+    expect(find.text(namedDeleteCopy(specialName)), findsOneWidget);
+  });
+
+  testWidgets('shows the trimmed wishlist name in the delete dialog', (
+    tester,
+  ) async {
+    // Arrange: a legacy name with surrounding whitespace.
+    const paddedName = '  $wishlistName  ';
+    final paddedWishlist = Wishlist(
+      id: 'w-padded',
+      name: paddedName,
+      ownerId: uid,
+    );
+    await loadSignedInHome(tester, wishlists: [paddedWishlist]);
+
+    // Act
+    await tester.tap(find.byTooltip('Delete Wishlist'));
+    await tester.pumpAndSettle();
+
+    // Assert
+    expect(find.text(namedDeleteCopy(wishlistName)), findsOneWidget);
+  });
+
+  testWidgets('shows the trimmed group name in the delete dialog', (
+    tester,
+  ) async {
+    // Arrange: a legacy name with surrounding whitespace.
+    const paddedName = '  $groupName  ';
+    final paddedGroup = Group(
+      id: 'g-padded',
+      name: paddedName,
+      ownerId: uid,
+      members: [uid],
+    );
+    await loadSignedInHome(tester, groups: [paddedGroup]);
+
+    // Act
+    await tester.tap(find.byTooltip('Delete Group'));
+    await tester.pumpAndSettle();
+
+    // Assert
+    expect(find.text(namedDeleteCopy(groupName)), findsOneWidget);
   });
 
   testWidgets('offers no group delete to a member who is not the owner', (

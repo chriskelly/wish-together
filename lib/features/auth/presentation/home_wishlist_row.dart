@@ -40,7 +40,10 @@ class HomeWishlistRow extends ConsumerWidget {
     final bool? confirmed = await showConfirmationDialog(
       context: context,
       title: 'Confirm Deletion',
-      content: 'Are you sure you want to delete this wishlist?',
+      content: deleteConfirmationContent(
+        wishlist.name,
+        fallback: 'Are you sure you want to delete this wishlist?',
+      ),
       confirmText: 'Delete',
     );
     if (confirmed != true) return;

@@ -28,6 +28,8 @@ import 'package:wishtogether/features/wishlist/presentation/stale_claims_banner.
 import 'package:wishtogether/features/wishlist/presentation/wishlist_details_page.dart';
 import 'package:wishtogether/features/wishlist/presentation/wishlist_item_row.dart';
 
+import '../../../support/delete_confirmation_copy.dart';
+
 class MockWishlistRepository extends Mock implements WishlistRepository {}
 
 class MockItemRepository extends Mock implements ItemRepository {}
@@ -1473,6 +1475,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Delete Item?'), findsOneWidget);
+        expect(find.text(namedDeleteCopy(lastItemName)), findsOneWidget);
       });
     });
 

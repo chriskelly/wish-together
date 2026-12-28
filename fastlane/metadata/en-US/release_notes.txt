@@ -1,3 +1,4 @@
 Wishlist, item and group edit pages now reopen after refreshing the page or following a direct link.
 The app now opens faster when the network is slow.
 Groups with more than 30 members now show their full member list.
+Delete confirmation dialogs now show the name of the wishlist, group, or item being deleted.

@@ -149,3 +149,20 @@ the Flutter and Firebase Agent Skills (never hand-edit one: this file wins on co
 - Authorization lives in `firestore.rules`, not in app code (`docs/authorization.md`).
 - The Android application id `com.example.wishtogether` is a known placeholder; do not change
   platform ids opportunistically. The default branch is `master`.
+
+## Security console checks
+
+Console-only settings (not reproducible from the repo), checked 2026-12-27:
+
+- **iOS API key — applied:** restricted to iOS apps with bundle id `gift.wishtogether`;
+  API restrictions unchanged.
+- **Browser API key HTTP referrers — applied:** only `https://wishtogether.gift/*`,
+  `https://wish-together-project.web.app/*`, `https://wish-together-staging.web.app/*`, and
+  the documented live-dev exception `http://localhost:59922/*`; stale preview hosts and
+  wildcards removed.
+- **Firebase Auth authorized domains — applied:** `wishtogether.gift`,
+  `wish-together-staging.web.app`, `wish-together-project.firebaseapp.com`,
+  `wish-together-project.web.app`, and `localhost` only; no stale preview hosts.
+- **App Check monitor mode — declined for now:** monitoring-only state left as-is;
+  enforcement remains a separate decision, and further provider/host setup is not needed for
+  the current user base.

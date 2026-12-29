@@ -6,8 +6,46 @@ import 'package:wishtogether/core/theme.dart';
 const openLabel = 'Open dialog';
 const confirmLabel = 'Delete';
 const explicitColour = Color(0xFF00FF00);
+const genericContent = 'Are you sure you want to delete this wishlist?';
 
 void main() {
+  group('deleteConfirmationContent', () {
+    test('quotes the object name in the permanent-delete sentence', () {
+      expect(
+        deleteConfirmationContent('Beach trip', fallback: genericContent),
+        'Are you sure you want to permanently delete "Beach trip"?',
+      );
+    });
+
+    test('trims surrounding whitespace before quoting the name', () {
+      expect(
+        deleteConfirmationContent('  Beach trip  ', fallback: genericContent),
+        'Are you sure you want to permanently delete "Beach trip"?',
+      );
+    });
+
+    test('keeps quotes and special characters in the name literal', () {
+      expect(
+        deleteConfirmationContent('Mo\'s "Big" List', fallback: genericContent),
+        'Are you sure you want to permanently delete "Mo\'s "Big" List"?',
+      );
+    });
+
+    test('uses the fallback when the name is blank', () {
+      expect(
+        deleteConfirmationContent('', fallback: genericContent),
+        genericContent,
+      );
+    });
+
+    test('uses the fallback when the name is only whitespace', () {
+      expect(
+        deleteConfirmationContent('   ', fallback: genericContent),
+        genericContent,
+      );
+    });
+  });
+
   testWidgets('the confirm action defaults to the error role', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

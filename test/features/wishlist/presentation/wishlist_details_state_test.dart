@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -16,6 +17,8 @@ import 'package:wishtogether/features/wishlist/domain/stale_claims.dart';
 import 'package:wishtogether/features/wishlist/domain/wishlist.dart';
 import 'package:wishtogether/features/wishlist/presentation/providers/wishlist_details_providers.dart';
 import 'package:wishtogether/features/wishlist/presentation/wishlist_details_page.dart';
+
+import '../../../support/delete_confirmation_copy.dart';
 
 class MockWishlistRepository extends Mock implements WishlistRepository {}
 
@@ -323,6 +326,7 @@ void main() {
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();
     expect(find.text('Delete Item?'), findsOneWidget);
+    expect(find.text(namedDeleteCopy(item.name)), findsOneWidget);
 
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
@@ -374,6 +378,113 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Failed to delete item'), findsOneWidget);
+  });
+
+  testWidgets('falls back to generic copy when the item name is blank', (
+    tester,
+  ) async {
+    // Arrange: a legacy document with a whitespace-only name.
+    when(() => wishlistRepository.streamOne(wishlistId))
+        .thenAnswer((_) => Stream.value(ownerWishlist));
+    when(() => itemRepository.streamAll())
+        .thenAnswer((_) => Stream.value([Item(id: 'item-blank', name: '   ')]));
+
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+
+    // Act
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+
+    // Assert: the generic sentence is shown with no empty quotes.
+    expect(
+      find.text(
+        'Are you sure you want to delete this item? This action cannot be undone.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(namedDeleteCopy('')), findsNothing);
+  });
+
+  testWidgets('shows the trimmed item name in the delete dialog', (
+    tester,
+  ) async {
+    // Arrange: a legacy name with surrounding whitespace.
+    final paddedItem = Item(id: 'item-padded', name: '  ${item.name}  ');
+    when(() => wishlistRepository.streamOne(wishlistId))
+        .thenAnswer((_) => Stream.value(ownerWishlist));
+    when(() => itemRepository.streamAll())
+        .thenAnswer((_) => Stream.value([paddedItem]));
+
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+
+    // Act
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+
+    // Assert
+    expect(find.text(namedDeleteCopy(item.name)), findsOneWidget);
+  });
+
+  testWidgets('shows an item name with quotes literally in the dialog', (
+    tester,
+  ) async {
+    // Arrange
+    const specialName = 'Mo\'s "Big" Lamp';
+    when(() => wishlistRepository.streamOne(wishlistId))
+        .thenAnswer((_) => Stream.value(ownerWishlist));
+    when(() => itemRepository.streamAll()).thenAnswer(
+      (_) => Stream.value([Item(id: 'item-special', name: specialName)]),
+    );
+
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+
+    // Act
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+
+    // Assert
+    expect(find.text(namedDeleteCopy(specialName)), findsOneWidget);
+  });
+
+  testWidgets('keeps a long item name readable in the delete dialog', (
+    tester,
+  ) async {
+    // Arrange: a narrow phone and a name long enough that the dialog has to
+    // wrap it onto several lines.
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const longName =
+        'A very long wishlist item name that keeps going across the dialog '
+        'width so it wraps onto several lines instead of being cut off';
+    when(() => wishlistRepository.streamOne(wishlistId))
+        .thenAnswer((_) => Stream.value(ownerWishlist));
+    when(
+      () => itemRepository.streamAll(),
+    ).thenAnswer((_) => Stream.value([Item(id: 'item-long', name: longName)]));
+
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+
+    // Act
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+
+    // Assert: the dialog shows the whole name, wrapped rather than truncated.
+    final message = find.text(namedDeleteCopy(longName));
+    expect(message, findsOneWidget);
+    final messageText = tester.widget<Text>(message);
+    expect(messageText.maxLines, isNull);
+    expect(messageText.overflow, isNull);
+    expect(
+      tester.renderObject<RenderParagraph>(message).didExceedMaxLines,
+      isFalse,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   group('error branches', () {

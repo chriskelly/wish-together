@@ -46,7 +46,10 @@ class HomeGroupRow extends ConsumerWidget {
     final bool? confirmed = await showConfirmationDialog(
       context: context,
       title: 'Confirm Deletion',
-      content: 'Are you sure you want to delete this group?',
+      content: deleteConfirmationContent(
+        group.name,
+        fallback: 'Are you sure you want to delete this group?',
+      ),
       confirmText: 'Delete',
     );
     if (confirmed != true) return;

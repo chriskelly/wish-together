@@ -385,7 +385,10 @@ class WishlistItemRow extends ConsumerWidget {
       showConfirmationDialog(
         context: context,
         title: 'Delete Item?',
-        content: 'Are you sure you want to delete this item? This action cannot be undone.',
+        content: deleteConfirmationContent(
+          item.name,
+          fallback: 'Are you sure you want to delete this item? This action cannot be undone.',
+        ),
         confirmText: 'Delete',
       );
 }

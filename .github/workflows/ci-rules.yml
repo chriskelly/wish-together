@@ -1,7 +1,9 @@
 name: Rules CI
 
-# PR  -> run the Firestore rules emulator suite in `rules_tests/`.
-# push to master -> the same suite, then publish the rules to production.
+# PR  -> run the Firestore rules emulator suite in `rules_tests/` for every PR,
+#        so the `Emulator suite` check always reports and can be required.
+# push to master -> the same suite on matching changes, then publish the rules to
+#        production.
 #
 # Merging publishes the rules immediately: the emulator suite in the `rules` job
 # is the only gate in front of that deploy.
@@ -12,11 +14,6 @@ name: Rules CI
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-    paths:
-      - 'firestore.rules'
-      - 'firebase.json'
-      - 'rules_tests/**'
-      - '.github/workflows/ci-rules.yml'
   push:
     branches: [master]
     paths:

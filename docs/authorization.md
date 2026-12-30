@@ -77,10 +77,11 @@ private note) without accepting that it is public to signed-in users.
 
 ## How rules reach production
 
-`.github/workflows/ci-rules.yml` runs the emulator suite in `rules_tests/` when a pull
-request or a merge to `master` touches `firestore.rules`, `firebase.json`, anything under
-`rules_tests/`, or that workflow file itself. On a merge it then runs the same suite and publishes the rules to
-production. That suite is the **only** check in front of publication — a merge deploys, and
+`.github/workflows/ci-rules.yml` runs the emulator suite in `rules_tests/` on every pull
+request, so the required `Emulator suite` check always reports. On a merge to `master`
+that touches `firestore.rules`, `firebase.json`, anything under `rules_tests/`, or that
+workflow file itself, it runs the same suite and publishes the rules to production. That
+suite is the **only** check in front of publication — a merge deploys, and
 no other job inspects the rules — so a rules change needs its tests (see Commands in
 `AGENTS.md`), and a case the suite does not cover is not covered at all.
 

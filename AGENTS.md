@@ -166,3 +166,9 @@ Console-only settings (not reproducible from the repo), checked 2026-12-27:
 - **App Check monitor mode — declined for now:** monitoring-only state left as-is;
   enforcement remains a separate decision, and further provider/host setup is not needed for
   the current user base.
+- **Dependabot auto-merge prerequisites — required:** repository setting Allow auto-merge
+  on; `master` ruleset requiring `Test & build (iOS)`, `Analyze, test, build & deploy`,
+  `Emulator suite` and `Workflows, Fastlane, scripts & dev runner`; Actions event policy
+  allowing `pull_request_target` only for `.github/workflows/dependabot-auto-merge.yml`;
+  `AUTO_MERGE_TOKEN` Actions secret holding a fine-grained PAT with Contents, Pull requests
+  and Workflows read and write.

@@ -3,24 +3,12 @@ name: Lint
 # Fast, narrow gate for the CI plumbing itself: lints every workflow file and
 # every tracked `.sh` script, runs the preview-auth and dev-script tests, and
 # loads the Fastlane/Bundler setup (which validates Gemfile/Gemfile.lock bumps,
-# e.g. Dependabot PRs). Scoped by `paths` so it is skipped for app-only changes.
+# e.g. Dependabot PRs). Runs on every PR so the required check always reports;
+# pushes to master stay scoped by `paths`.
 
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-    paths:
-      - '.github/workflows/**'
-      - '.github/actionlint.yaml'
-      - '*.sh'
-      - '**/*.sh'
-      - 'fastlane/**'
-      - 'Gemfile'
-      - 'Gemfile.lock'
-      - 'scripts/**'
-      - 'tool/**'
-      - 'lib/dev/fixtures/**'
-      - 'lib/core/logging/sentry_startup.dart'
-      - 'firebase.staging.json'
   push:
     branches: [master]
     paths:

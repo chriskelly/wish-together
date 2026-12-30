@@ -12,9 +12,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { stepScript } from '../workflow-step.mjs';
 
-const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const COMMITTED = readFileSync(
   new URL('../../web/.well-known/apple-app-site-association', import.meta.url),
   'utf8',
@@ -41,29 +40,6 @@ const NOT_FOUND = 404;
 const TRANSPORT_FAILURE = 7;
 const HTML_TYPE = 'text/html';
 const HTML_BODY = '<html>oops';
-
-/**
- * Pull the `run: |` body out of a named step, so the tests exercise the real
- * workflow text instead of a copy that can drift from it.
- */
-function stepScript(workflow, stepName) {
-  const file = join(ROOT, '.github', 'workflows', workflow);
-  const lines = readFileSync(file, 'utf8').split('\n');
-  const step = lines.findIndex((l) => l.trim() === `- name: ${stepName}`);
-  assert.notEqual(step, -1, `step not found in ${workflow}: ${stepName}`);
-  const nextStep = lines.findIndex((l, n) => n > step && /^\s*- name:/.test(l));
-  const run = lines.findIndex((l, n) => n > step && n < nextStep && l.trim() === 'run: |');
-  assert.notEqual(run, -1, `run block not found for ${stepName}`);
-  const indent = lines[run].length - lines[run].trimStart().length;
-  const body = [];
-  for (const line of lines.slice(run + 1)) {
-    if (line.trim() && line.length - line.trimStart().length <= indent) break;
-    body.push(line.trim() ? line.slice(indent + 2) : '');
-  }
-  const script = body.join('\n');
-  assert.match(script, /curl /, `extracted block looks wrong: ${stepName}`);
-  return script;
-}
 
 const toolPathWithoutJq = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'no-jq-'));

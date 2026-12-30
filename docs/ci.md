@@ -53,6 +53,44 @@ need the iOS 27 SDK from April 2027.
 - `.github/workflows/clear-release-notes.yml` — runs when *App Store Release* succeeds; the
   only workflow that commits, and it pushes with `[skip ci]` (see `docs/release.md`).
 
+## Dependabot auto-merge
+
+`.github/workflows/dependabot-auto-merge.yml` enables GitHub auto-merge for
+non-major Dependabot PRs (update type `version-update:semver-patch` or
+`version-update:semver-minor`). It runs on `pull_request_target` because
+Dependabot-triggered `pull_request` runs get a read-only `GITHUB_TOKEN`; it never
+checks out PR code. Because this is a public repository, an Actions event policy
+must allow `pull_request_target` for this workflow file (GitHub blocks that event
+by default in public repositories). Every run first disables any existing
+auto-merge for the PR, then re-arms it only after re-checking eligibility, so a
+major or unknown update, a failed metadata/preflight check, or a non-Dependabot
+commit pushed to the branch leaves auto-merge off. `dependabot/fetch-metadata`
+verifies only the first commit, so the workflow also requires every commit in the
+PR to be authored by `dependabot[bot]`, committed by `dependabot[bot]` or GitHub's
+`web-flow`, and carry a verified signature. A stale head is refused with
+`--match-head-commit`.
+
+The merge uses the `AUTO_MERGE_TOKEN` repository secret, a fine-grained personal
+access token with **Contents: read and write**, **Pull requests: read and write**
+and **Workflows: read and write** on this repository (the Workflows permission is
+needed to merge the `github-actions` Dependabot PRs that edit workflow files).
+`GITHUB_TOKEN` cannot be used to merge: a push attributed to it does not trigger
+other workflows, so the post-merge `push` runs (Web CI's live deploy, Rules CI's
+rules deploy, iOS CI) would never start. The workflow's own `GITHUB_TOKEN` stays
+read-only.
+
+Auto-merge completes only when the required status checks on `master` pass. Before
+enabling auto-merge the workflow fails closed unless **Allow auto-merge** is on
+(`gh pr merge --auto` falls back to an immediate merge when it is off) and the
+`master` ruleset requires all four PR checks: `Test & build (iOS)`,
+`Analyze, test, build & deploy`, `Emulator suite` and
+`Workflows, Fastlane, scripts & dev runner`. `.github/workflows/ci-rules.yml` and
+`.github/workflows/lint.yml` therefore run on every PR (their `push` triggers stay
+path-scoped), so no required check is missing. Merging a Dependabot PR triggers the
+same `push` workflows as a manual merge: Web CI deploys live on every merge, and
+Rules CI re-runs and republishes the rules only when the merge matches its `push`
+paths.
+
 ## Signing and secrets
 
 Signing uses fastlane [`match`](https://docs.fastlane.tools/actions/match/) against the

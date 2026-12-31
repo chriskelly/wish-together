@@ -76,10 +76,6 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .allow_auto_merge)" != "true" ]; then
-            echo "::error::Enable 'Allow auto-merge' in the repository settings before auto-merging Dependabot PRs."
-            exit 1
-          fi
           rules="$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$BASE_REF")"
           if ! missing_checks="$(printf '%s' "$rules" | jq -r --argjson expected '["Test & build (iOS)","Analyze, test, build & deploy","Emulator suite","Workflows, Fastlane, scripts & dev runner"]' '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] as $present | $expected - $present | .[]')"; then
             echo "::error::Could not read the required status checks for $BASE_REF."

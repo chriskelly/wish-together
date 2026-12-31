@@ -47,7 +47,6 @@ const requiredChecks = (contexts) => [
 ];
 
 const DEFAULT_FIXTURES = {
-  repo: { allow_auto_merge: true },
   rules: requiredChecks(CHECKS),
   commits: [dependabotCommit(HEAD_SHA)],
   pr: { autoMergeRequest: null },
@@ -71,7 +70,6 @@ function runStep({ stepName, env = {}, fixtures = {}, t }) {
   };
 
   const stubEnv = {
-    STUB_REPO: writeFixture('repo.json', merged.repo),
     STUB_RULES: writeFixture('rules.json', merged.rules),
     STUB_COMMITS: writeFixture('commits.json', merged.commits),
     STUB_PR: writeFixture('pr.json', merged.pr),
@@ -129,7 +127,10 @@ if [ "$1" = "api" ]; then
   case "$endpoint" in
     *"/pulls/"*"/commits"*) source="$STUB_COMMITS" ;;
     *"/rules/branches/"*) source="$STUB_RULES" ;;
-    *) source="$STUB_REPO" ;;
+    *)
+      echo "stub gh: unexpected api endpoint: $endpoint" >&2
+      exit 99
+      ;;
   esac
   if [ -n "$jq_expr" ]; then jq -r "$jq_expr" "$source"; else cat "$source"; fi
   exit 0
@@ -284,7 +285,7 @@ const prerequisitesEnv = {
   PR_NUMBER: '300',
 };
 
-test('prerequisites pass when auto-merge, all checks and commits are valid', (t) => {
+test('prerequisites pass when all required checks and commits are valid', (t) => {
   const r = runStep({ stepName: PREREQUISITES_STEP, env: prerequisitesEnv, t });
 
   assert.equal(r.status, 0, r.output);
@@ -305,18 +306,6 @@ test('prerequisites accept commits committed by dependabot[bot] or web-flow', (t
   });
 
   assert.equal(r.status, 0, r.output);
-});
-
-test('prerequisites fail when Allow auto-merge is off', (t) => {
-  const r = runStep({
-    stepName: PREREQUISITES_STEP,
-    env: prerequisitesEnv,
-    fixtures: { repo: { allow_auto_merge: false } },
-    t,
-  });
-
-  assert.equal(r.status, 1);
-  assert.match(r.output, /Allow auto-merge/);
 });
 
 test('prerequisites fail naming each missing required check', (t) => {

@@ -80,16 +80,16 @@ rules deploy, iOS CI) would never start. The workflow's own `GITHUB_TOKEN` stays
 read-only.
 
 Auto-merge completes only when the required status checks on `master` pass. Before
-enabling auto-merge the workflow fails closed unless **Allow auto-merge** is on
-(`gh pr merge --auto` falls back to an immediate merge when it is off) and the
-`master` ruleset requires all four PR checks: `Test & build (iOS)`,
-`Analyze, test, build & deploy`, `Emulator suite` and
-`Workflows, Fastlane, scripts & dev runner`. `.github/workflows/ci-rules.yml` and
-`.github/workflows/lint.yml` therefore run on every PR (their `push` triggers stay
-path-scoped), so no required check is missing. Merging a Dependabot PR triggers the
-same `push` workflows as a manual merge: Web CI deploys live on every merge, and
-Rules CI re-runs and republishes the rules only when the merge matches its `push`
-paths.
+enabling auto-merge the workflow fails closed unless the `master` ruleset requires
+all four PR checks: `Test & build (iOS)`, `Analyze, test, build & deploy`,
+`Emulator suite` and `Workflows, Fastlane, scripts & dev runner`.
+`.github/workflows/ci-rules.yml` and `.github/workflows/lint.yml` therefore run on
+every PR (their `push` triggers stay path-scoped), so no required check is missing.
+**Allow auto-merge** must also be on for GitHub to hold a pending PR; when it is off,
+`gh pr merge --auto` fails while checks are outstanding and merges only a PR whose
+requirements are already met. Merging a Dependabot PR triggers the same `push`
+workflows as a manual merge: Web CI deploys live on every merge, and Rules CI
+re-runs and republishes the rules only when the merge matches its `push` paths.
 
 ## Signing and secrets
 

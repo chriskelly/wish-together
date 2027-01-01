@@ -20,8 +20,6 @@
     "archiver": "^8.0.0",
     "readdir-glob": "^4.0.0",
     "@google-cloud/pubsub": "^6.5.0",
-    "exegesis": {
-      "glob": "^14.0.9"
-    }
+    "glob": "^15.0.20"
   }
 }

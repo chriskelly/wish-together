@@ -20,7 +20,7 @@ version: 1.0.8+1
 
 environment:
   sdk: ^3.13.0
-  # material_ui 1.11.x, pulled by go_router 18 and flutter_riverpod 3.5,
+  # material_ui 1.x, pulled by go_router 18 and flutter_riverpod 3.5,
   # requires Flutter >= 3.47.0. CI pins 3.47.7. Recorded explicitly so the floor
   # is intentional and visible, not just implied by pubspec.lock.
   flutter: ">=3.47.0"
